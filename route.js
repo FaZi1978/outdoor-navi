@@ -17,6 +17,10 @@
   let routeCum = [];           // kumulierte Distanz je Punkt (m)
   let following = false;
   let reqCtl = null, reqTimer = null;
+  let routeHints = [];         // [[Punkt-Index, Manöver, Ausfahrt]]
+  let announced = new Map();   // Hinweis-Index -> bereits angesagte Stufe
+  let progressIdx = null;      // zuletzt erreichter Routenpunkt
+  let arrivedSaid = false;
 
   const routeLine = L.polyline([], { color: ROUTE_COLOR, weight: 6, opacity: 0.85, interactive: false }).addTo(map);
   const routeCasing = L.polyline([], { color: '#fff', weight: 10, opacity: 0.7, interactive: false });
@@ -96,6 +100,13 @@
     addWaypoint(me, 0);
   };
   el('plProfile').onchange = () => { savePlan(); calcRoute(); };
+  // Fortbewegungsart gewechselt → passendes Routing-Profil, Route neu berechnen
+  window.addEventListener('travelmode', () => {
+    el('plProfile').value = travel.cfg.profile;
+    voiceOn = travel.cfg.voice; renderVoiceBtn();
+    try { localStorage.setItem(VOICE_KEY, voiceOn ? '1' : '0'); } catch (e) {}
+    savePlan(); calcRoute();
+  });
 
   /* ---------- Routing (BRouter) ---------- */
   async function calcRoute() {
@@ -109,7 +120,8 @@
     }
     reqCtl = new AbortController();
     const lonlats = waypoints.map((w) => w.lng + ',' + w.lat).join('|');
-    const url = `${BROUTER}?lonlats=${lonlats}&profile=${el('plProfile').value}&alternativeidx=0&format=geojson`;
+    // timode=2: Abbiegehinweise (voicehints) mitliefern – für Anzeige und Sprachansagen
+    const url = `${BROUTER}?lonlats=${lonlats}&profile=${el('plProfile').value}&alternativeidx=0&format=geojson&timode=2`;
     el('plHint').textContent = 'Route wird berechnet…';
     try {
       const res = await fetch(url, { signal: reqCtl.signal });
@@ -117,7 +129,9 @@
       if (!res.ok) throw new Error(text.trim().slice(0, 140) || res.status);
       const f = JSON.parse(text).features[0];
       const coords = f.geometry.coordinates.map((c) => [+c[1].toFixed(6), +c[0].toFixed(6), c[2]]);
-      const props = { 'total-time': f.properties['total-time'] };
+      // Hinweise: [Punkt-Index, Manöver, Ausfahrt-Nr.] (Format von BRouter: idx, cmd, exit, Abstand, –, Winkel)
+      const hints = (f.properties.voicehints || []).map((v) => [v[0], v[1], v[2]]);
+      const props = { 'total-time': f.properties['total-time'], hints };
       savedRoute = { sig: signature(), coords, props };
       savePlan();
       setRoute(coords, props);
@@ -133,6 +147,8 @@
 
   function setRoute(coords, props) {
     routeCoords = coords;
+    routeHints = (props && props.hints) || [];
+    announced = new Map(); progressIdx = null; arrivedSaid = false;
     routeCum = [0];
     for (let i = 1; i < coords.length; i++) routeCum.push(routeCum[i - 1] + haversine(coords[i - 1], coords[i]));
     const ll = coords.map((c) => [c[0], c[1]]);
@@ -243,27 +259,135 @@
     follow = true;
     if (lastFix) map.setView([lastFix.p[0], lastFix.p[1]], Math.max(map.getZoom(), 15));
     toast('Navigation entlang der Route');
+    // Tipp auf „Route folgen“ schaltet die Sprachausgabe frei (Browser erlauben sie erst nach einer Berührung)
+    announced = new Map(); progressIdx = null; arrivedSaid = false;
+    say(`Navigation gestartet. ${roundDist(routeCum[routeCum.length - 1]).replace('Metern', 'Meter').replace('Kilometern', 'Kilometer')} bis zum Ziel.`);
   };
   function stopFollowing() { following = false; savePlan(); }
   el('navClear').addEventListener('click', stopFollowing);
 
-  // Restdistanz entlang der Route ab dem nächstgelegenen Routenpunkt (wird von app.js genutzt)
+  // Restdistanz entlang der Route ab dem nächstgelegenen Routenpunkt (wird von app.js genutzt).
+  // Suche bevorzugt in der Nähe des zuletzt erreichten Punktes (verhindert Sprünge, wo sich die Route
+  // kreuzt oder hin und zurück führt); nur wenn dort nichts passt, auf der ganzen Route.
+  function nearestIdx(me) {
+    let best = 0, bestD = Infinity;
+    const scan = (a, b) => { for (let i = Math.max(0, a); i < Math.min(routeCoords.length, b); i++) { const d = haversine(me, routeCoords[i]); if (d < bestD) { bestD = d; best = i; } } };
+    if (progressIdx != null) scan(progressIdx - 20, progressIdx + 600);
+    if (bestD > 80) scan(0, routeCoords.length);
+    return [best, bestD];
+  }
   window.routeRemaining = function (me) {
     if (!following || routeCoords.length < 2) return null;
-    let best = 0, bestD = Infinity;
-    for (let i = 0; i < routeCoords.length; i++) {
-      const d = haversine(me, routeCoords[i]);
-      if (d < bestD) { bestD = d; best = i; }
-    }
+    const [best, bestD] = nearestIdx(me);
+    if (bestD < 80) progressIdx = best;
     checkOffRoute(bestD);
-    return { remaining: routeCum[routeCum.length - 1] - routeCum[best] + bestD, offRoute: bestD };
+    const remaining = routeCum[routeCum.length - 1] - routeCum[best] + bestD;
+    const next = nextHint(best);
+    if (bestD < 80) guide(best, next, remaining);
+    return { remaining, offRoute: bestD, next };
   };
+
+  /* ---------- Abbiegehinweise + Sprachansagen ---------- */
+  // Manöver (BRouter): 1 geradeaus, 2 links, 3 leicht links, 4 scharf links, 5 rechts, 6 leicht rechts,
+  // 7 scharf rechts, 8 links halten, 9 rechts halten, 10–12 wenden, 14/15 Kreisverkehr, 17/18 Ausfahrt links/rechts
+  const TURN = {
+    1: ['⬆', 'geradeaus weiter'], 2: ['⬅', 'links abbiegen'], 3: ['↖', 'leicht links abbiegen'], 4: ['↙', 'scharf links abbiegen'],
+    5: ['➡', 'rechts abbiegen'], 6: ['↗', 'leicht rechts abbiegen'], 7: ['↘', 'scharf rechts abbiegen'],
+    8: ['↖', 'links halten'], 9: ['↗', 'rechts halten'], 10: ['⤺', 'wenden'], 11: ['⤺', 'wenden'], 12: ['⤺', 'wenden'],
+    17: ['↖', 'die Ausfahrt links nehmen'], 18: ['↗', 'die Ausfahrt rechts nehmen']
+  };
+  const ORD = ['', 'erste', 'zweite', 'dritte', 'vierte', 'fünfte', 'sechste', 'siebte', 'achte'];
+  function hintText(h) {
+    if (h[1] === 14 || h[1] === 15) return ['⟳', `im Kreisverkehr die ${ORD[h[2]] || h[2] + '.'} Ausfahrt nehmen`];
+    return TURN[h[1]] || null;
+  }
+  function nextHint(idx) {
+    for (let k = 0; k < routeHints.length; k++) {
+      const h = routeHints[k];
+      if (h[0] <= idx || !hintText(h)) continue;
+      const dist = routeCum[h[0]] - routeCum[idx];
+      const [arrow, text] = hintText(h);
+      // folgt direkt danach (< 120 m) ein weiterer Hinweis? → „… danach …“
+      const h2 = routeHints.slice(k + 1).find((x) => hintText(x));
+      const then = h2 && routeCum[h2[0]] - routeCum[h[0]] < 120 ? hintText(h2)[1] : null;
+      return { key: h[0], arrow, text, dist, then };
+    }
+    return null;
+  }
+  const roundDist = (d) => d >= 950 ? (Math.round(d / 500) * 500 / 1000).toLocaleString('de-DE') + ' Kilometern'
+    : (d >= 100 ? Math.round(d / 50) * 50 : Math.max(10, Math.round(d / 10) * 10)) + ' Metern';
+
+  // Sprachausgabe (Deutsch). Standard: an für Motorrad/Auto, aus zu Fuß/mit dem Rad – umschaltbar.
+  const VOICE_KEY = 'outdoorNavi.voice';
+  let voiceOn = window.travel ? travel.cfg.voice : false;
+  try { const v = localStorage.getItem(VOICE_KEY); if (v != null) voiceOn = v === '1'; } catch (e) {}
+  let deVoice = null;
+  function pickVoice() { const vs = window.speechSynthesis ? speechSynthesis.getVoices() : []; deVoice = vs.find((v) => /^de/i.test(v.lang)) || null; }
+  if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function say(text) {
+    if (!voiceOn || !window.speechSynthesis) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'de-DE'; if (deVoice) u.voice = deVoice; u.rate = 1.02;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  window.navSay = say;
+  function renderVoiceBtn() {
+    el('navVoice').textContent = voiceOn ? '🔊' : '🔇';
+    el('navVoice').title = voiceOn ? 'Sprachansagen ausschalten' : 'Sprachansagen einschalten';
+  }
+  el('navVoice').onclick = () => {
+    voiceOn = !voiceOn; renderVoiceBtn();
+    try { localStorage.setItem(VOICE_KEY, voiceOn ? '1' : '0'); } catch (e) {}
+    if (voiceOn) say('Sprachansagen an');
+    else if (window.speechSynthesis) speechSynthesis.cancel();
+  };
+  renderVoiceBtn();
+
+  // Ansage-Stufen je Hinweis: 1 = früh (bei schneller Fahrt ~1 km), 2 = Vorankündigung, 3 = „jetzt“
+  function guide(idx, next, remaining) {
+    if (!lastFix) return;
+    const v = Math.max(lastFix.speedCalc || 0, 1);   // m/s
+    if (remaining < 30 && !arrivedSaid) { arrivedSaid = true; say('Sie haben Ihr Ziel erreicht.'); return; }
+    if (!next) return;
+    const stage = announced.get(next.key) || 0;
+    const tail = next.then ? `, danach ${next.then}` : '';
+    const nowDist = Math.max(25, v * 5);              // ca. 5 Sekunden vorher
+    const preDist = Math.max(120, v * 15);            // ca. 15 Sekunden vorher
+    if (next.dist <= nowDist && stage < 3) { announced.set(next.key, 3); say(`Jetzt ${next.text}${tail}.`); }
+    else if (next.dist <= preDist && next.dist > nowDist && stage < 2) { announced.set(next.key, 2); say(`In ${roundDist(next.dist)} ${next.text}${tail}.`); }
+    else if (v > 15 && next.dist <= 1500 && next.dist > 700 && stage < 1) { announced.set(next.key, 1); say(`In ${roundDist(next.dist)} ${next.text}.`); }
+  }
+
+  // Automatische Neuberechnung (Motorrad/Auto): länger als ~8 s mehr als 60 m neben der Route
+  let offSince = null, lastReroute = 0;
+  function maybeReroute(d) {
+    if (!window.travel || !travel.cfg.motor || !navigator.onLine || !lastFix) return;
+    if (d <= 60) { offSince = null; return; }
+    if (!offSince) offSince = Date.now();
+    if (Date.now() - offSince < 8000 || Date.now() - lastReroute < 20000) return;
+    lastReroute = Date.now(); offSince = null;
+    // noch nicht erreichte Wegpunkte behalten, Start = aktuelle Position
+    const ahead = waypoints.slice(1).filter((w) => {
+      let bi = 0, bd = Infinity;
+      routeCoords.forEach((c, i) => { const dd = haversine([w.lat, w.lng], c); if (dd < bd) { bd = dd; bi = i; } });
+      return progressIdx == null || bi > progressIdx;
+    });
+    if (!ahead.length) return;
+    waypoints = [{ lat: +lastFix.p[0].toFixed(6), lng: +lastFix.p[1].toFixed(6) }, ...ahead];
+    say('Route wird neu berechnet.');
+    toast('🔄 Route wird neu berechnet …');
+    changed();
+  }
 
   // Abweichung von der Route melden: > 50 m (zweimal hintereinander, gegen GPS-Ausreißer) → Vibration + Hinweis;
   // zurück unter 30 m → „Wieder auf der Route“. Ungenaue GPS-Positionen werden nicht bewertet.
   let offCount = 0, isOff = false;
   function checkOffRoute(d) {
     if (!lastFix || lastFix.acc > 35 || Date.now() - lastFix.t > 15000) return;
+    maybeReroute(d);
     if (d > 50) {
       if (++offCount >= 2 && !isOff) {
         isOff = true;
