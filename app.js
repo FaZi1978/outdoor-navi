@@ -50,9 +50,10 @@ baseLayers[baseName].addTo(map);
 // Reihenfolge = Zeichenreihenfolge: LSG unten, Biosphärenreservate, NSG oben
 const BFN_WMS = 'https://geodienste.bfn.de/ogc/wms/schutzgebiet';
 const SCHUTZ = [
+  // Ein Schalter gilt für Deutschland (BfN) und das übrige Europa (WDPA, siehe wdpa.js)
   { key: 'lsg', layer: 'Landschaftsschutzgebiete', label: 'Landschaftsschutzgebiete (LSG)', color: '#1a9e33' },
   { key: 'bio', layer: 'Biosphaerenreservate', label: 'Biosphärenreservate', color: '#8f33c7' },
-  { key: 'nsg', layer: 'Naturschutzgebiete', label: 'Naturschutzgebiete (NSG)', color: '#db1414' }
+  { key: 'nsg', layer: 'Naturschutzgebiete', label: 'Naturschutzgebiete / streng geschützt', color: '#db1414' }
 ];
 /* Ein-/Ausschalten der Ebenen merken (gilt nach Neustart der App weiter) */
 const OVL_KEY = 'outdoorNavi.overlays.v1';
