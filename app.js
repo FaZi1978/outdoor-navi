@@ -39,11 +39,22 @@ const satLayer = L.layerGroup([
   L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, opacity: 0.7 }),
   L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })
 ]);
-window.baseLayers = { topo: topoBase, sat: satLayer };
+/* ---------- OpenStreetMap Standard-Karte ----------
+   Nur online: Die Nutzungsregeln der OSM-Server verbieten das massenhafte Herunterladen
+   (Offline-Karten nutzen deshalb die Topokarte). Einmal angesehene Kacheln bleiben im Speicher. */
+const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, maxNativeZoom: 19, crossOrigin: true, updateWhenIdle: false, zIndex: 1,
+  attribution: 'Karte: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
+});
+
+window.baseLayers = { topo: topoBase, sat: satLayer, osm: osmLayer };
+const BASE_NAMES = { topo: 'Topokarte', sat: 'Satellitenbild', osm: 'OpenStreetMap' };
+const BASE_ICON = { topo: '⛰', sat: '🛰', osm: '🏙' };
+const BASE_ORDER = ['topo', 'sat', 'osm'];
 const BASE_KEY = 'outdoorNavi.base';
 let baseName = 'topo';
-try { if (localStorage.getItem(BASE_KEY) === 'sat') baseName = 'sat'; } catch (e) {}
-if (baseName === 'sat' && !navigator.onLine) baseName = 'topo';   // Satellit braucht Internet
+try { const b = localStorage.getItem(BASE_KEY); if (b in baseLayers) baseName = b; } catch (e) {}
+if (baseName !== 'topo' && !navigator.onLine) baseName = 'topo';   // Satellit/OSM brauchen Internet
 baseLayers[baseName].addTo(map);
 
 /* ---------- Schutzgebiete (Bundesamt für Naturschutz, amtliche Daten) ---------- */
@@ -85,7 +96,7 @@ SCHUTZ.forEach((s, i) => {
   overlays[`<span class="swatch" style="color:${s.color}"></span>${s.label}`] = lyr;
 });
 const layerControl = L.control.layers(
-  { '🗺 Topokarte': topoBase, '🛰 Satellitenbild': satLayer }, overlays,
+  { '⛰ Topokarte': topoBase, '🛰 Satellitenbild': satLayer, '🏙 OpenStreetMap': osmLayer }, overlays,
   { position: 'topright', collapsed: true }
 ).addTo(map);
 window.layerControl = layerControl;
@@ -93,31 +104,38 @@ window.schutzLayers = SCHUTZ.map((s) => s.tileLayer);
 
 /* Kartenart umschalten (Knopf auf der Karte und Ebenen-Auswahl) */
 function setBase(name, quiet) {
-  if (name === 'sat' && !navigator.onLine) { toast('Satellitenbilder brauchen Internet.'); return; }
-  const other = name === 'sat' ? 'topo' : 'sat';
-  if (map.hasLayer(baseLayers[other])) map.removeLayer(baseLayers[other]);
+  if (name !== 'topo' && !navigator.onLine) { toast(BASE_NAMES[name] + ' braucht Internet.'); return; }
+  Object.entries(baseLayers).forEach(([k, l]) => { if (k !== name && map.hasLayer(l)) map.removeLayer(l); });
   if (!map.hasLayer(baseLayers[name])) baseLayers[name].addTo(map);
   baseLayers[name].bringToBack && baseLayers[name].bringToBack();
 }
-map.on('baselayerchange', (e) => {
-  baseName = e.layer === satLayer ? 'sat' : 'topo';
-  try { localStorage.setItem(BASE_KEY, baseName); } catch (err) {}
+// Knopf zeigt die NÄCHSTE Kartenart (Reihenfolge Topo → Satellit → OSM → Topo)
+const nextBase = () => BASE_ORDER[(BASE_ORDER.indexOf(baseName) + 1) % BASE_ORDER.length];
+function updateBaseBtn() {
   const btn = document.querySelector('.base-btn');
-  if (btn) { btn.textContent = baseName === 'sat' ? '🗺' : '🛰'; btn.title = baseName === 'sat' ? 'Topokarte zeigen' : 'Satellitenbild zeigen'; }
+  if (!btn) return;
+  const n = nextBase();
+  btn.textContent = BASE_ICON[n];
+  btn.title = BASE_NAMES[n] + ' zeigen (jetzt: ' + BASE_NAMES[baseName] + ')';
+}
+map.on('baselayerchange', (e) => {
+  baseName = Object.keys(baseLayers).find((k) => baseLayers[k] === e.layer) || 'topo';
+  try { localStorage.setItem(BASE_KEY, baseName); } catch (err) {}
+  updateBaseBtn();
 });
 const BaseButton = L.Control.extend({
   options: { position: 'topright' },
   onAdd() {
     const b = L.DomUtil.create('button', 'legend-btn base-btn');
     b.type = 'button';
-    b.textContent = baseName === 'sat' ? '🗺' : '🛰';
-    b.title = baseName === 'sat' ? 'Topokarte zeigen' : 'Satellitenbild zeigen';
     L.DomEvent.disableClickPropagation(b);
     b.onclick = () => {
-      const next = baseName === 'sat' ? 'topo' : 'sat';
-      if (next === 'sat' && !navigator.onLine) { toast('Satellitenbilder brauchen Internet.'); return; }
+      let next = nextBase();
+      if (!navigator.onLine) next = 'topo';   // offline gibt es nur die Topokarte
+      if (next === baseName) { toast('Offline ist nur die Topokarte verfügbar.'); return; }
       setBase(next);
       map.fire('baselayerchange', { layer: baseLayers[next], name: next });
+      toast(BASE_ICON[next] + ' ' + BASE_NAMES[next], 1500);
       // Ebenen-Auswahl synchron halten
       layerControl._update && layerControl._update();
     };
@@ -125,8 +143,13 @@ const BaseButton = L.Control.extend({
   }
 });
 map.addControl(new BaseButton());
+updateBaseBtn();
 window.addEventListener('offline', () => {
-  if (baseName === 'sat') { setBase('topo'); map.fire('baselayerchange', { layer: topoBase }); layerControl._update(); toast('📴 Offline – zurück zur Topokarte (Satellitenbilder brauchen Internet)'); }
+  if (baseName !== 'topo') {
+    const was = BASE_NAMES[baseName];
+    setBase('topo'); map.fire('baselayerchange', { layer: topoBase }); layerControl._update();
+    toast(`📴 Offline – zurück zur Topokarte (${was} braucht Internet)`);
+  }
 });
 
 const $ = (id) => document.getElementById(id);
