@@ -14,6 +14,22 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Fehlerprotokoll: Fehler auf dem Handy festhalten und unten im Menü anzeigen (für die Fehlersuche)
+    (function () {
+      var KEY = 'outdoorNavi.errors';
+      function add(msg) {
+        try {
+          var l = JSON.parse(localStorage.getItem(KEY) || '[]');
+          l.push(new Date().toLocaleString('de-DE') + ': ' + String(msg).slice(0, 200));
+          localStorage.setItem(KEY, JSON.stringify(l.slice(-5)));
+        } catch (e) {}
+      }
+      window.addEventListener('error', function (e) { add((e.message || 'Fehler') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+      window.addEventListener('unhandledrejection', function (e) { add('Promise: ' + (e.reason && (e.reason.message || e.reason))); });
+      window.logAppError = add;
+    })();
+  </script>
 </head>
 <body>
   <div id="map"></div>
@@ -108,7 +124,8 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 52</p>
+    <p class="hint" id="appVersion">Version 53</p>
+    <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
   <!-- Routenplaner -->
