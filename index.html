@@ -117,6 +117,7 @@
     <button id="btnBackup">💾 Datensicherung</button>
     <button id="btnNight">🌃 Nachtmodus: aus</button>
     <button id="btnBig">🧤 Große Knöpfe: aus</button>
+    <button id="btnBlitzWarn">📸 Blitzer-Warnung: aus</button>
     <button id="btnGpxExport">Track als GPX speichern</button>
     <label class="filebtn">GPX-Route laden<input type="file" id="gpxInput" accept=".gpx,application/gpx+xml" hidden></label>
     <button id="btnRouteClear">Geladene Route entfernen</button>
@@ -124,7 +125,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 53</p>
+    <p class="hint" id="appVersion">Version 54</p>
     <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
@@ -332,6 +333,7 @@
   <script src="wdpa.js"></script>
   <script src="route.js"></script>
   <script src="traffic.js"></script>
+  <script src="blitzer.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
   <script src="photos.js"></script>
   <script src="https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js"></script>
