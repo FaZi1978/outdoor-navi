@@ -29,10 +29,12 @@
   /* ---------- Speichern / Laden ---------- */
   // Die berechnete Route wird mitgespeichert, damit sie auch offline nach einem Neustart da ist
   let savedRoute = null;   // { sig, coords, props }
-  const signature = () => el('plProfile').value + '|' + waypoints.map((w) => w.lat + ',' + w.lng).join(';');
+  let nogos = [];              // zu meidende Stellen [{lat, lng, r}] (z. B. Stau, Sperrung)
+  const signature = () => el('plProfile').value + '|' + waypoints.map((w) => w.lat + ',' + w.lng).join(';')
+    + '|' + nogos.map((n) => n.lat + ',' + n.lng + ',' + n.r).join(';');
   function savePlan() {
     try {
-      localStorage.setItem(PLAN_KEY, JSON.stringify({ wp: waypoints, profile: el('plProfile').value, following, route: savedRoute }));
+      localStorage.setItem(PLAN_KEY, JSON.stringify({ wp: waypoints, profile: el('plProfile').value, following, route: savedRoute, nogos }));
     } catch (e) {}
   }
   function loadPlan() {
@@ -41,6 +43,7 @@
       if (!s) return;
       if (s.profile) el('plProfile').value = s.profile;
       waypoints = s.wp || [];
+      nogos = s.nogos || [];
       following = !!s.following;
       savedRoute = s.route || null;
     } catch (e) {}
@@ -91,8 +94,28 @@
   el('plUndo').onclick = () => { if (waypoints.length) { waypoints.pop(); changed(); } };
   el('plClear').onclick = () => {
     if (waypoints.length > 2 && !confirm('Alle Wegpunkte löschen?')) return;
-    waypoints = []; stopFollowing(); changed();
+    waypoints = []; nogos = []; stopFollowing(); changed();
   };
+
+  // Für andere Module (traffic.js): Fortschritt auf der Route und Stellen meiden
+  window.routeInfo = () => ({ coords: routeCoords, cum: routeCum, idx: progressIdx, following });
+  window.routeAvoid = (lat, lng, r) => {
+    if (waypoints.length < 2) return false;
+    // ab der aktuellen Position neu planen, falls man gerade unterwegs ist
+    if (following && lastFix && progressIdx != null) {
+      const ahead = waypoints.slice(1).filter((w) => {
+        let bi = 0, bd = Infinity;
+        routeCoords.forEach((c, i) => { const dd = haversine([w.lat, w.lng], c); if (dd < bd) { bd = dd; bi = i; } });
+        return bi > progressIdx;
+      });
+      if (ahead.length) waypoints = [{ lat: +lastFix.p[0].toFixed(6), lng: +lastFix.p[1].toFixed(6) }, ...ahead];
+    }
+    nogos.push({ lat: +lat.toFixed(5), lng: +lng.toFixed(5), r: Math.min(Math.max(r, 300), 3000) });
+    changed();
+    return true;
+  };
+  window.routeNogoCount = () => nogos.length;
+  window.routeClearNogos = () => { if (nogos.length) { nogos = []; changed(); } };
   el('plFromMe').onclick = () => {
     if (!lastFix) return toast('Noch keine GPS-Position…');
     const me = { lat: lastFix.p[0], lng: lastFix.p[1] };
@@ -121,7 +144,8 @@
     reqCtl = new AbortController();
     const lonlats = waypoints.map((w) => w.lng + ',' + w.lat).join('|');
     // timode=2: Abbiegehinweise (voicehints) mitliefern – für Anzeige und Sprachansagen
-    const url = `${BROUTER}?lonlats=${lonlats}&profile=${el('plProfile').value}&alternativeidx=0&format=geojson&timode=2`;
+    const ng = nogos.length ? '&nogos=' + nogos.map((n) => `${n.lng.toFixed(5)},${n.lat.toFixed(5)},${Math.round(n.r)}`).join('|') : '';
+    const url = `${BROUTER}?lonlats=${lonlats}&profile=${el('plProfile').value}&alternativeidx=0&format=geojson&timode=2${ng}`;
     el('plHint').textContent = 'Route wird berechnet…';
     try {
       const res = await fetch(url, { signal: reqCtl.signal });
@@ -135,7 +159,8 @@
       savedRoute = { sig: signature(), coords, props };
       savePlan();
       setRoute(coords, props);
-      el('plHint').textContent = 'Wegpunkte verschieben oder antippen zum Entfernen. Tipp auf die Karte fügt weitere hinzu.';
+      el('plHint').textContent = (nogos.length ? `🔀 ${nogos.length} Störung${nogos.length > 1 ? 'en werden' : ' wird'} umfahren („Leeren“ setzt zurück). ` : '')
+        + 'Wegpunkte verschieben oder antippen zum Entfernen. Tipp auf die Karte fügt weitere hinzu.';
     } catch (e) {
       if (e.name === 'AbortError') return;
       el('plHint').textContent = navigator.onLine
