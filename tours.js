@@ -203,6 +203,7 @@
     const total = tours.reduce((s, t) => s + t.stats.distance, 0);
     el('toursBody').innerHTML = `
       <p class="t-sum">${tours.length} Tour${tours.length === 1 ? '' : 'en'} · zusammen ${fmtKm(total, 1)} km</p>
+      ${tours.length ? '<button id="tStatsBtn" class="t-statsbtn">📊 Wochen- und Monatsstatistik</button>' : ''}
       ${tours.length ? '' : '<p class="hint">Noch keine Touren gespeichert. Starte eine Aufzeichnung mit ▶ Start – beim Beenden (■ Stopp) wird die Tour hier abgelegt.</p>'}
       <ul class="t-list">${tours.map((t) => `
         <li data-id="${t.id}">
@@ -226,6 +227,7 @@
         renderList();
       };
     });
+    if (el('tStatsBtn')) el('tStatsBtn').onclick = () => renderStats(tours, 'week');
     el('toursTitle').textContent = 'Meine Touren';
     el('toursBack').hidden = true;
     // Unvollständige Tourbilder nacheinander im Hintergrund nachbessern
@@ -235,6 +237,72 @@
       const img = el('toursBody').querySelector(`.t-list li[data-id="${t.id}"] img`);
       if (img) img.src = blobUrl(fixed.image);
     }
+  }
+
+  /* ---------- Statistik: Wochen / Monate ---------- */
+  const kcalOf = (t) => t.stats.kcal != null ? t.stats.kcal
+    : (window.fitness && fitness.profile() ? Math.round(fitness.calcKcal(t.points) || 0) : 0);
+  function periodKey(ts, mode) {
+    const d = new Date(ts);
+    if (mode === 'month') return { key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'),
+      label: d.toLocaleDateString('de-DE', { month: 'short' }) + (d.getMonth() === 0 ? ' ' + String(d.getFullYear()).slice(2) : '') };
+    // Woche ab Montag
+    const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+    // Kalenderwoche nach ISO 8601
+    const th = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 3);
+    const w1 = new Date(th.getFullYear(), 0, 4);
+    const kw = 1 + Math.round(((th - w1) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7);
+    return { key: m.toISOString().slice(0, 10), label: 'KW ' + kw, start: m };
+  }
+  function renderStats(tours, mode) {
+    freeUrls();
+    const N = 12;
+    // die letzten 12 Wochen bzw. Monate (auch leere) anlegen
+    const now = new Date(), periods = [];
+    for (let i = N - 1; i >= 0; i--) {
+      const d = mode === 'month' ? new Date(now.getFullYear(), now.getMonth() - i, 15) : new Date(now.getTime() - i * 7 * 864e5);
+      const p = periodKey(d.getTime(), mode);
+      periods.push(Object.assign(p, { km: 0, up: 0, kcal: 0, n: 0, ms: 0 }));
+    }
+    const byKey = Object.fromEntries(periods.map((p) => [p.key, p]));
+    tours.forEach((t) => {
+      const p = byKey[periodKey(t.start, mode).key];
+      if (!p) return;
+      p.km += t.stats.distance / 1000; p.up += t.stats.up || 0; p.kcal += kcalOf(t); p.n++; p.ms += t.stats.activeMs || 0;
+    });
+    const maxKm = Math.max(1, ...periods.map((p) => p.km));
+    const sum = periods.reduce((s, p) => ({ km: s.km + p.km, up: s.up + p.up, kcal: s.kcal + p.kcal, n: s.n + p.n, ms: s.ms + p.ms }), { km: 0, up: 0, kcal: 0, n: 0, ms: 0 });
+    const year = now.getFullYear();
+    const yr = tours.filter((t) => new Date(t.start).getFullYear() === year)
+      .reduce((s, t) => ({ km: s.km + t.stats.distance / 1000, up: s.up + (t.stats.up || 0), n: s.n + 1 }), { km: 0, up: 0, n: 0 });
+    const f1 = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    const f0 = (v) => Math.round(v).toLocaleString('de-DE');
+    const BW = 100 / N;
+    el('toursBody').innerHTML = `
+      <div class="st-tabs">
+        <button data-m="week" class="${mode === 'week' ? 'primary' : ''}">Wochen</button>
+        <button data-m="month" class="${mode === 'month' ? 'primary' : ''}">Monate</button>
+      </div>
+      <svg class="st-chart" viewBox="0 0 100 60" preserveAspectRatio="none">
+        ${periods.map((p, i) => { const h = p.km / maxKm * 50; return `<rect x="${i * BW + BW * 0.15}" y="${54 - h}" width="${BW * 0.7}" height="${Math.max(h, p.km ? 0.8 : 0)}" rx="0.6" class="${i === N - 1 ? 'cur' : ''}"><title>${p.label}: ${f1(p.km)} km</title></rect>`; }).join('')}
+      </svg>
+      <div class="st-labels">${periods.map((p, i) => `<span>${i % 2 === (N - 1) % 2 ? p.label : ''}</span>`).join('')}</div>
+      <p class="hint">Balken: Kilometer je ${mode === 'week' ? 'Woche' : 'Monat'} (letzte ${N}). Höchster Wert: ${f1(maxKm)} km.</p>
+      <div class="t-stats">
+        <div><span>Touren (${N} ${mode === 'week' ? 'Wo.' : 'Mon.'})</span><b>${sum.n}</b></div>
+        <div><span>Strecke</span><b>${f1(sum.km)} km</b></div>
+        <div><span>Aufstieg</span><b>↗ ${f0(sum.up)} m</b></div>
+        <div><span>In Bewegung</span><b>${dur(sum.ms)}</b></div>
+        <div class="t-kcal"><span>Kalorien (Schätzung)</span><b>🔥 ≈ ${f0(sum.kcal)} kcal</b></div>
+      </div>
+      <h4>${mode === 'week' ? 'Wochen' : 'Monate'} im Einzelnen</h4>
+      <table class="st-table"><tr><th></th><th>Touren</th><th>km</th><th>↗ m</th><th>kcal</th></tr>
+        ${periods.slice().reverse().filter((p) => p.n).map((p) => `<tr><td>${p.label}</td><td>${p.n}</td><td>${f1(p.km)}</td><td>${f0(p.up)}</td><td>${f0(p.kcal)}</td></tr>`).join('') || '<tr><td colspan="5">Keine Touren in diesem Zeitraum</td></tr>'}
+      </table>
+      <p class="t-sum">Jahr ${year}: ${yr.n} Tour${yr.n === 1 ? '' : 'en'} · ${f1(yr.km)} km · ↗ ${f0(yr.up)} m</p>`;
+    el('toursBody').querySelectorAll('.st-tabs button').forEach((b) => { b.onclick = () => renderStats(tours, b.dataset.m); });
+    el('toursTitle').textContent = 'Statistik';
+    el('toursBack').hidden = false;
   }
 
   /* ---------- Detailansicht ---------- */
