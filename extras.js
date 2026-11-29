@@ -6,8 +6,12 @@
    2) Tageslicht: verbleibende Zeit bis Sonnenuntergang (bzw. Aufgang)
    3) Höhenprofil live während der Tour (+ Auf-/Abstieg)
    ========================================================= */
-(function () {
-  const el = (id) => document.getElementById(id);
+// Drei getrennte, abgesicherte Teile: ein Fehler (z. B. beim Kompass) stoppt die anderen nicht
+const extrasEl = (id) => document.getElementById(id);
+const extrasFail = (part, e) => { if (window.logAppError) logAppError(part + ': ' + (e && e.message ? e.message : e)); };
+
+(function () { try {
+  const el = extrasEl;
 
   /* ---------- 1) Blickrichtung ---------- */
   // Quellen (in dieser Reihenfolge):
@@ -91,7 +95,11 @@
     cone.style.display = 'block';
     cone.style.transform = `rotate(${shown}deg)`;
   }
-  setInterval(drawHeading, 120);
+  setInterval(() => { try { drawHeading(); } catch (e) { /* einzelne Ausfälle ignorieren */ } }, 120);
+} catch (e) { extrasFail('Blickrichtung', e); } })();
+
+(function () { try {
+  const el = extrasEl;
 
   /* ---------- 2) Tageslicht (Sonnenauf-/untergang, Algorithmus nach SunCalc) ---------- */
   function sunTimes(date, lat, lng) {
@@ -136,6 +144,10 @@
   }
   setInterval(drawSun, 30000);
   setTimeout(drawSun, 1500);
+} catch (e) { extrasFail('Tageslicht', e); } })();
+
+(function () { try {
+  const el = extrasEl;
 
   /* ---------- 3) Höhenprofil live ---------- */
   function drawProfile() {
@@ -184,6 +196,8 @@
     ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--muted') || '#5f6b62';
     ctx.font = '10px system-ui'; ctx.fillText(Math.round(max) + ' m', 3, 10); ctx.fillText(Math.round(min) + ' m', 3, H - 4);
   }
-  setInterval(drawProfile, 5000);
-  setTimeout(drawProfile, 1000);
-})();
+  const safeDraw = () => { try { drawProfile(); } catch (e) { extrasFail('Höhenprofil', e); } };
+  setInterval(safeDraw, 5000);
+  setTimeout(safeDraw, 1000);
+  window.drawLiveProfile = safeDraw;   // sofort zeichnen, z. B. beim Start einer Tour (app.js)
+} catch (e) { extrasFail('Höhenprofil', e); } })();
