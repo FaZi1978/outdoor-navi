@@ -225,6 +225,8 @@ async function lookupTerrain(lat, lng, rawAlt, altAcc) {
   if (elevBusy || !navigator.onLine) return;
   const d = elev.dem;
   if (d && haversine([d.lat, d.lng], [lat, lng]) < 40 && Date.now() - d.t < 5 * 60000) return;
+  if (Date.now() - (elev.lastLookup || 0) < 8000) return;   // höchstens alle 8 s (schnelle Fahrt)
+  elev.lastLookup = Date.now();
   elevBusy = true;
   try {
     const j = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}`)).json();
@@ -242,6 +244,24 @@ async function lookupTerrain(lat, lng, rawAlt, altAcc) {
   } catch (e) { /* offline / Fehler: GPS-Höhe verwenden */ }
   elevBusy = false;
 }
+// Trackpunkte ohne Höhe (Handy liefert keine GPS-Höhe) gesammelt mit der Geländehöhe ergänzen –
+// bis zu 100 Punkte je Abfrage, alle 10 s während der Aufzeichnung (funktioniert auch bei schneller Fahrt)
+let fillBusy = false;
+async function fillMissingElevations() {
+  if (fillBusy || !navigator.onLine || !state.running) return;
+  const missing = state.points.filter((p) => p[2] == null).slice(-100);
+  if (!missing.length) return;
+  fillBusy = true;
+  try {
+    const lat = missing.map((p) => p[0].toFixed(5)).join(','), lng = missing.map((p) => p[1].toFixed(5)).join(',');
+    const j = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lng}`)).json();
+    (j.elevation || []).forEach((h, i) => { if (h != null && isFinite(h)) missing[i][2] = Math.round(h * 10) / 10; });
+    save();
+  } catch (e) { /* beim nächsten Mal erneut */ }
+  fillBusy = false;
+}
+setInterval(fillMissingElevations, 10000);
+
 // Angezeigte Höhe: Gelände (online, in der Nähe) – sonst korrigierte, geglättete GPS-Höhe
 function currentAltitude() {
   if (!lastFix) return null;
@@ -287,7 +307,10 @@ function autoZoom(v) {
 /* ---------- GPS ---------- */
 function onPosition(pos) {
   const c = pos.coords;
-  const alt = correctAlt(c.altitude);
+  let alt = correctAlt(c.altitude);
+  // Manche Handys liefern keine GPS-Höhe → Geländehöhe aus dem Höhenmodell (falls in der Nähe abgefragt)
+  if (alt == null && elev.dem && haversine([elev.dem.lat, elev.dem.lng], [c.latitude, c.longitude]) < 100) alt = elev.dem.h;
+  if (alt == null && c.accuracy <= 40) lookupTerrain(c.latitude, c.longitude, null, null);
   const [slat, slng] = smoothFix(c.latitude, c.longitude, c.accuracy, pos.timestamp, c.speed);
   const p = [+slat.toFixed(7), +slng.toFixed(7), alt != null ? Math.round(alt * 10) / 10 : null, pos.timestamp];
   const prev = lastFix;
