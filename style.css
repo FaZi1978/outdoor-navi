@@ -330,6 +330,8 @@ button:disabled { opacity: .5; }
 .tr-pop p { margin: 6px 0; font-size: 13px; }
 .tr-facts { font-weight: 700; margin-top: 4px; }
 .tr-avoid { width: 100%; font-size: 14px; padding: 9px; margin: 2px 0 6px; }
+.mb-now { color: #b00010; }
+.mb-free { color: #2f7a3e; font-weight: 600; }
 
 /* Info-Fenster Schutz- und Sperrgebiete */
 .area-pop .leaflet-popup-content { margin: 10px 12px; font-size: 13px; line-height: 1.35; }
@@ -542,6 +544,11 @@ body:has(#stats.open #liveProf:not([hidden])) #kcalTile { top: calc(302px + env(
 .wx-alert summary small { color: var(--muted); }
 .wx-alert p { margin: 6px 0 2px; font-size: 13px; }
 .wx-ok { font-size: 13px; color: #2f7a3e; margin-bottom: 6px; }
+.wx-fire { font-size: 13px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wx-fire small { color: var(--muted); }
+.wx-fire-dot { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.fire-ramp { display: inline-block; width: 44px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.2);
+  background: linear-gradient(90deg, #9cffc0, #cde24e, #e6ac00, #d97010, #ad060e, #3a0015); }
 .legend-btn.wx-warn { position: relative; }
 .legend-btn.wx-warn::after {
   content: '!'; position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 50%;
