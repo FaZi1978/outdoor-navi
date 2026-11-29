@@ -161,8 +161,59 @@
         if (f.layerName === 'Biosphaerenreservate_Zonierung' && p.ZONIERUNG === 'Kernzone')
           found.set('kz' + p.BFN_ID, `🟪 Kernzone Biosphärenreservat „${p.NAME}“ – Betreten oft verboten`);
       });
+      // Außerhalb Deutschlands: streng geschützte Gebiete aus der WDPA
+      if (window.wdpa) {
+        try {
+          (await wdpa.query(latlng, ['nsg'])).forEach((w) =>
+            found.set('w' + w.id, `🟥 ${desigDe(w)} „${w.name}“ – Wege nicht verlassen, Regeln vor Ort beachten`));
+        } catch (e) {}
+      }
     }
     return found;
+  }
+
+  /* ---------- Europa (WDPA): Bezeichnungen auf Deutsch ---------- */
+  const DESIG = [
+    [/^National Park/i, 'Nationalpark'], [/Nature Reserve|Natural Reserve/i, 'Naturreservat'],
+    [/Natural Monument|Natural monument|Classified natural/i, 'Naturdenkmal'], [/Landscape Protection Area/i, 'Landschaftsschutzgebiet'],
+    [/Protected Landscape/i, 'Geschützte Landschaft'], [/Landscape Park/i, 'Landschaftspark'], [/Regional (Nature |Natural )?Park/i, 'Regionaler Naturpark'],
+    [/Nature Park|Natural Park/i, 'Naturpark'], [/Biosphere/i, 'UNESCO-Biosphärenreservat'], [/Habitats protection|Biotope/i, 'Biotopschutzgebiet'],
+    [/Special Area of Conservation|Habitats Directive/i, 'Natura-2000-Gebiet (FFH)'], [/Birds Directive/i, 'Vogelschutzgebiet (Natura 2000)'],
+    [/Wildlife|Game Reserve/i, 'Wildschutzgebiet'], [/Forest Reserve/i, 'Waldreservat']
+  ];
+  const desigDe = (w) => { const d = w.desigEng || ''; const m = DESIG.find(([re]) => re.test(d)); return m ? m[1] : (d || 'Schutzgebiet'); };
+  const COUNTRY = { AUT: 'Österreich', CHE: 'Schweiz', FRA: 'Frankreich', ITA: 'Italien', NLD: 'Niederlande', BEL: 'Belgien',
+    LUX: 'Luxemburg', DNK: 'Dänemark', POL: 'Polen', CZE: 'Tschechien', SVK: 'Slowakei', SVN: 'Slowenien', HRV: 'Kroatien',
+    HUN: 'Ungarn', ESP: 'Spanien', PRT: 'Portugal', GBR: 'Großbritannien', IRL: 'Irland', NOR: 'Norwegen', SWE: 'Schweden',
+    FIN: 'Finnland', ROU: 'Rumänien', BGR: 'Bulgarien', GRC: 'Griechenland', LIE: 'Liechtenstein', BIH: 'Bosnien-Herzegowina',
+    SRB: 'Serbien', MNE: 'Montenegro', ALB: 'Albanien', MKD: 'Nordmazedonien', EST: 'Estland', LVA: 'Lettland', LTU: 'Litauen', ISL: 'Island' };
+  const WRULE = {
+    nsg: 'Streng geschütztes Gebiet: Wege nicht verlassen, Tiere nicht stören, nichts entnehmen, kein Feuer, oft kein Zelten/Biwakieren. Die genauen Regeln legt das jeweilige Land fest.',
+    lsg: 'Schützt Landschaft und Erholungswert. Betreten ist meist erlaubt; Eingriffe in die Landschaft sind verboten.',
+    bio: 'UNESCO-Modellregion für Mensch und Natur. Regeln hängen von der Zone ab.'
+  };
+  const WKIND = { nsg: ['Streng geschütztes Gebiet', '#db1414'], lsg: ['Landschaftsschutz', '#1a9e33'], bio: ['Biosphärenreservat', '#8f33c7'] };
+  function wdpaHtml(list) {
+    const order = { nsg: 1, bio: 2, lsg: 3 };
+    return list.sort((a, b) => order[a.cat] - order[b.cat]).map((w) => {
+      const [kind, color] = WKIND[w.cat];
+      const facts = [
+        w.km2 ? `${(w.km2 * 100).toLocaleString('de-DE', { maximumFractionDigits: 0 })} ha` : null,
+        w.year ? `seit ${w.year}` : null,
+        COUNTRY[(w.iso3 || '').slice(0, 3)] || w.iso3,
+        w.iucn && !/Not/.test(w.iucn) ? `IUCN ${esc(w.iucn)}` : null
+      ].filter(Boolean).join(' · ');
+      // Bezeichnung in Landessprache nur zeigen, wenn sie sich von der deutschen/englischen unterscheidet
+      const same = (a, b) => (a || '').toLowerCase().replace(/\s/g, '') === (b || '').toLowerCase().replace(/\s/g, '');
+      const local = w.desig && !same(w.desig, w.desigEng) && !same(w.desig, desigDe(w)) ? ` <small>(${esc(w.desig)})</small>` : '';
+      return `<div class="ai-item">
+        <div class="ai-kind"><span class="ai-dot" style="background:${color}"></span>${kind} – ${esc(desigDe(w))}${local}</div>
+        <b>${esc(w.name)}</b>
+        ${facts ? `<small>${facts}</small>` : ''}
+        <p>${WRULE[w.cat]}</p>
+        <a href="https://www.protectedplanet.net/${encodeURIComponent(w.id)}" target="_blank" rel="noopener">Details (Protected Planet) ↗</a>
+      </div>`;
+    }).join('');
   }
   setInterval(async () => {
     if (checking || typeof state === 'undefined' || !state.running || state.paused || !lastFix || lastFix.acc > 50) return;
@@ -189,16 +240,17 @@
   map.on('click', async (e) => {
     if (window.plannerOpen || window.photoPlacing) return;               // Tipp gehört Routenplaner / Fotos
     if (window.tilesClosedAt && Date.now() - window.tilesClosedAt < 400) return;   // Tipp hat nur Kacheln geschlossen
+    if (window.hutClickAt && Date.now() - window.hutClickAt < 400) return;         // Tipp galt einer Hütte
     const my = ++seq;
     const mil = militaryHit(e.latlng);
     const anySchutz = (window.schutzLayers || []).some((l) => map.hasLayer(l));
     if (!mil && !anySchutz) return;
     if (!navigator.onLine && !mil) return;
 
-    let schutzHtml = '', milEls;
+    let schutzHtml = '', euHtml = '', milEls;
     const popup = L.popup({ maxWidth: 300, autoPanPaddingTopLeft: [10, 170], autoPanPaddingBottomRight: [10, 100], className: 'area-pop' });
     const draw = () => {
-      const html = (mil ? militaryHtml(e.latlng, milEls) : '') + schutzHtml;
+      const html = (mil ? militaryHtml(e.latlng, milEls) : '') + schutzHtml + euHtml;
       if (!html) return;
       popup.setLatLng(e.latlng).setContent(html);
       if (!map.hasLayer(popup)) popup.openOn(map);
@@ -208,6 +260,7 @@
     const jobs = [];
     if (anySchutz && navigator.onLine) {
       jobs.push(bfnInfo(e.latlng).then((f) => { if (my === seq) { schutzHtml = bfnHtml(f); draw(); } }).catch(() => {}));
+      if (window.wdpa) jobs.push(wdpa.query(e.latlng).then((l) => { if (my === seq) { euHtml = wdpaHtml(l); draw(); } }).catch(() => {}));
     }
     if (mil) {
       if (!navigator.onLine) { milEls = null; draw(); }
