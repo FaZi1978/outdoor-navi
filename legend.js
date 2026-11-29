@@ -27,7 +27,10 @@
     ['<div class="wp-marker end" style="margin:auto">B</div>', 'Ziel der Route'],
     [line('#b23a2e', 3, '6 8'), 'Luftlinie zum Navigationsziel'],
     [line('#6a3fb5', 5), 'Geladene GPX-Route'],
-    ['<div class="photo-marker legend-photo">📷</div>', 'Foto (antippen zum Öffnen)']
+    ['<div class="photo-marker legend-photo">📷</div>', 'Foto (antippen zum Öffnen)'],
+    ['<span class="fire-ramp"></span>', 'Waldbrandgefahr (EFFIS): niedrig → mäßig → hoch → sehr hoch → extrem<br><small>dunkelrote Flächen = aktuelle Brandflächen</small>'],
+    ['<span style="display:inline-block;width:40px;height:5px;background:#c62828;border:2px solid #fff;box-shadow:0 0 0 1px #ccc"></span>', 'Verkehr: Stau (rot), stockend (orange), dicht (gelb), Sperrung (violett)'],
+    ['<span style="display:inline-block;width:40px;height:0;border-top:4px dashed #6a1b9a"></span>', 'Für Motorräder gesperrte Straße<br><small>gestrichelt hell = nur zeitweise (z. B. Wochenende)</small>']
   ];
 
   // [Datei, Bezeichnung] – aus der offiziellen OpenTopoMap-Legende
