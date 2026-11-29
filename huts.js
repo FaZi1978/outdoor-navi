@@ -82,17 +82,67 @@
     return `<div class="hut-pop"><b>${name.replace(/</g, '&lt;')}</b>
       ${sub ? `<br><small>${sub}</small>` : ''}
       <br><small>${h[5] ? '⛰ ' + h[5] + ' m' : ''}${dist}</small>
+      <div class="hut-photos" data-a="photos"></div>
+      <div class="hut-photo-btns">
+        <label class="filebtn">📷 Foto aufnehmen<input type="file" accept="image/*" capture="environment" data-a="cam" hidden></label>
+        <label class="filebtn">🖼 Aus Galerie<input type="file" accept="image/*,.heic,.heif" multiple data-a="gal" hidden></label>
+      </div>
       <div class="photo-actions" style="margin-top:8px">
         <button data-a="nav">🎯 Hinführen</button>
         <a class="osm-link" href="${osmUrl}" target="_blank" rel="noopener">Details (OSM)</a>
       </div></div>`;
   }
 
+  /* ---------- Fotos einer Hütte ---------- */
+  const thumbUrls = [];
+  async function renderHutPhotos(h, box) {
+    thumbUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+    if (!box || !window.photoStore) return;
+    const id = hutId(h);
+    let list = [];
+    try { list = (await photoStore.all()).filter((p) => p.hutId === id).sort((a, b) => (a.taken || 0) - (b.taken || 0)); } catch (e) {}
+    if (!list.length) { box.innerHTML = '<small class="hut-nophoto">Noch keine Fotos von dieser Hütte.</small>'; return; }
+    box.innerHTML = list.map((p) => {
+      const u = URL.createObjectURL(p.thumb); thumbUrls.push(u);
+      return `<span class="hut-thumb"><img src="${u}" data-pid="${p.id}" alt="" title="Antippen zum Vergrößern"><button data-del="${p.id}" title="Foto löschen">✕</button></span>`;
+    }).join('');
+    const ids = list.map((p) => p.id);
+    box.querySelectorAll('img[data-pid]').forEach((img) => { img.onclick = () => photoStore.openViewer(img.dataset.pid, ids); });
+    box.querySelectorAll('button[data-del]').forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm('Foto aus der App löschen? (Das Original auf deinem Gerät bleibt erhalten.)')) return;
+        await photoStore.remove(b.dataset.del);
+        renderHutPhotos(h, box);
+      };
+    });
+    // Fenster nach dem Laden der Bilder neu ausrichten (nur Größe/Lage – update() würde den Inhalt neu aufbauen)
+    setTimeout(() => {
+      if (!curPopup || !curPopup.isOpen()) return;
+      try { curPopup._updateLayout(); curPopup._updatePosition(); curPopup._adjustPan(); } catch (e) {}
+    }, 80);
+  }
+
+  let curPopup = null;
   function openHut(h, latlng) {
-    const p = L.popup({ autoPanPaddingTopLeft: [10, 150], autoPanPaddingBottomRight: [10, 100] })
+    const p = L.popup({ autoPanPaddingTopLeft: [10, 150], autoPanPaddingBottomRight: [10, 100], maxWidth: 300, minWidth: 230 })
       .setLatLng(latlng).setContent(popupHtml(h)).openOn(map);
-    const btn = p.getElement() && p.getElement().querySelector('[data-a=nav]');
+    curPopup = p;
+    const el = p.getElement();
+    if (!el) return;
+    const btn = el.querySelector('[data-a=nav]');
     if (btn) btn.onclick = () => { map.closePopup(); setTarget(L.latLng(h[0], h[1])); };
+    const box = el.querySelector('[data-a=photos]');
+    renderHutPhotos(h, box);
+    // Fotos aufnehmen / auswählen → fest dieser Hütte zugeordnet, Position = Hütte
+    el.querySelectorAll('input[data-a=cam], input[data-a=gal]').forEach((inp) => {
+      inp.onchange = async (e) => {
+        const files = [...e.target.files]; e.target.value = '';
+        if (!files.length) return;
+        box.innerHTML = '<small class="hut-nophoto">Foto wird gespeichert…</small>';
+        await photoStore.import(files, inp.dataset.a === 'cam', { hutId: hutId(h), at: [h[0], h[1]] });
+        renderHutPhotos(h, box);
+      };
+    });
   }
 
   // Nur Änderungen zeichnen: vorhandene Symbole bleiben stehen, neue kommen dazu,
