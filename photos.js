@@ -36,6 +36,7 @@
   const urls = new Map();   // id -> objectURLs, damit sie wieder freigegeben werden
 
   function addMarker(p) {
+    if (p.hutId) return;   // Hütten-Fotos erscheinen im Hütten-Fenster, nicht als eigenes Symbol (würde die Hütte verdecken)
     const thumb = URL.createObjectURL(p.thumb);
     urls.set(p.id, [thumb]);
     const m = L.marker([p.lat, p.lng], {
@@ -267,7 +268,8 @@
     return start ? 'tour-' + start : null;
   }
 
-  /* opts.tourId / opts.track: Fotos gezielt einer gespeicherten Tour zuordnen (aus „Meine Touren“) */
+  /* opts.tourId / opts.track: Fotos gezielt einer gespeicherten Tour zuordnen (aus „Meine Touren“)
+     opts.hutId / opts.at: Fotos einer Hütte zuordnen (aus dem Hütten-Fenster) – Position = Hütte */
   async function importFiles(files, fromCamera, opts) {
     opts = opts || {};
     let added = 0, noGps = 0, failed = 0, last = null;
@@ -291,8 +293,10 @@
           image: await resize(file, FULL_PX, 0.85),
           thumb: await resize(file, THUMB_PX, 0.8),
           lat, lng, source: 'exif',
-          tourId: tourId || null   // fest mit der Tour verknüpft
+          tourId: tourId || null,  // fest mit der Tour verknüpft
+          hutId: opts.hutId || null
         };
+        if (opts.at) { p.lat = opts.at[0]; p.lng = opts.at[1]; p.source = 'hut'; }
         // Ohne GPS im Foto: aktuelle Position (Kamera) – sonst Ort auf der Tourstrecke zur Aufnahmezeit
         if (p.lat == null && fromCamera && lastFix) { p.lat = lastFix.p[0]; p.lng = lastFix.p[1]; p.source = 'gps'; }
         if (p.lat == null) {
@@ -307,14 +311,15 @@
       }
     }
     // Während der Aufzeichnung die Karte nicht vom Standort wegbewegen
-    if (last && !opts.tourId && !state.running) { map.setView([last.lat, last.lng], Math.max(map.getZoom(), 14)); follow = false; }
-    let msg = added ? `${added} Foto${added > 1 ? 's' : ''} ${tourId ? 'zur Tour gespeichert' : 'auf der Karte'}` : '';
+    if (last && !opts.tourId && !opts.hutId && !state.running) { map.setView([last.lat, last.lng], Math.max(map.getZoom(), 14)); follow = false; }
+    let msg = added ? `${added} Foto${added > 1 ? 's' : ''} ${opts.hutId ? 'zur Hütte gespeichert' : tourId ? 'zur Tour gespeichert' : 'auf der Karte'}` : '';
     if (failed) msg += (msg ? ' · ' : '') + `${failed} nicht lesbar (Format?)`;
     if (msg) toast(msg);
     if (noGps) askPlacement();
     return added;
   }
   window.photoStore.import = importFiles;
+  window.photoStore.remove = (id) => dbDel(id);
 
   function askPlacement() {
     if (!placing.length) { window.photoPlacing = false; el('photoPlace').hidden = true; return; }
