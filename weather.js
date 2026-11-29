@@ -74,18 +74,72 @@
       const res = await fetch(url);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const j = await res.json();
-      data = { j, lat: pos.lat, lng: pos.lng, gps: pos.gps, t: Date.now() };
+      data = { j, lat: pos.lat, lng: pos.lng, gps: pos.gps, t: Date.now(), alerts: data && data.alerts };
       try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
     } catch (e) { if (!data) toast('Wetter konnte nicht geladen werden'); }
     loading = false;
+    await loadAlerts(pos);
     render();
   }
+
+  /* ---------- Amtliche Unwetterwarnungen des DWD (über Bright Sky, nur Deutschland) ---------- */
+  const SEV = {
+    minor: { t: 'Wetterwarnung', c: '#e8c600' }, moderate: { t: 'Markante Warnung', c: '#f08c00' },
+    severe: { t: 'Unwetterwarnung', c: '#d6332a' }, extreme: { t: 'Extremes Unwetter', c: '#8b1a8b' }
+  };
+  const warned = new Set();   // während der Tour schon gemeldete Warnungen
+  async function loadAlerts(pos) {
+    if (!navigator.onLine) return;
+    try {
+      const r = await fetch(`https://api.brightsky.dev/alerts?lat=${pos.lat.toFixed(3)}&lon=${pos.lng.toFixed(3)}`);
+      if (!r.ok) return;
+      const j = await r.json();
+      const now = Date.now();
+      const list = (j.alerts || []).filter((a) => !a.expires || Date.parse(a.expires) > now)
+        .map((a) => ({ id: a.alert_id || a.id, sev: a.severity, head: a.headline_de || a.event_de, desc: a.description_de || '',
+          instr: a.instruction_de || '', from: a.onset || a.effective, to: a.expires }));
+      if (!data) data = { t: 0 };
+      data.alerts = { list, t: now, lat: pos.lat, lng: pos.lng };
+      try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+      badge();
+      // Während einer Tour: neue markante Warnungen sofort melden
+      if (typeof state !== 'undefined' && state.running) {
+        list.filter((a) => a.sev !== 'minor' && !warned.has(a.id)).forEach((a) => {
+          warned.add(a.id);
+          if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+          toast('⚠ ' + a.head + ' – Details: ⛅ Wetter', 9000);
+        });
+      }
+    } catch (e) { /* Dienst nicht erreichbar: Warnungen bleiben beim letzten Stand */ }
+  }
+  const fmtT = (iso) => iso ? new Date(iso).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  function alertsHtml() {
+    const a = data && data.alerts;
+    if (!a) return '';
+    if (!a.list.length) return '<div class="wx-ok">✔ Keine amtlichen Wetterwarnungen (DWD)</div>';
+    return a.list.map((w) => {
+      const s = SEV[w.sev] || SEV.minor;
+      return `<details class="wx-alert" style="--c:${s.c}">
+        <summary><b>⚠ ${w.head.replace(/[<>&]/g, '')}</b><small>${s.t} · ${fmtT(w.from)} – ${fmtT(w.to)}</small></summary>
+        <p>${w.desc.replace(/[<>&]/g, '').replace(/\n/g, '<br>')}</p>${w.instr ? `<p><i>${w.instr.replace(/[<>&]/g, '')}</i></p>` : ''}
+      </details>`;
+    }).join('');
+  }
+  // Rotes Ausrufezeichen an der Wetter-Kachel, solange Warnungen bestehen
+  function badge() {
+    const b = document.querySelector('.leaflet-control-container button[title^="Wetter"]');
+    const n = data && data.alerts ? data.alerts.list.filter((w) => w.sev !== 'minor').length : 0;
+    if (b) { b.classList.toggle('wx-warn', n > 0); b.title = n ? `Wetter – ${n} Warnung(en)` : 'Wetter'; }
+  }
+  // Während einer Tour alle 15 Minuten auf neue Warnungen prüfen
+  setInterval(() => { if (typeof state !== 'undefined' && state.running && !state.paused) loadAlerts(position()); }, 15 * 60 * 1000);
+  setTimeout(() => loadAlerts(position()), 6000);
 
   function render() {
     const box = el('weather');
     if (box.hidden) return;
     const body = el('weatherBody');
-    if (!data) { body.innerHTML = `<p class="hint">${loading ? 'Wetter wird geladen…' : navigator.onLine ? 'Noch keine Wetterdaten.' : 'Offline – noch keine Wetterdaten gespeichert.'}</p>`; return; }
+    if (!data || !data.j) { body.innerHTML = alertsHtml() + `<p class="hint">${loading ? 'Wetter wird geladen…' : navigator.onLine ? 'Noch keine Wetterdaten.' : 'Offline – noch keine Wetterdaten gespeichert.'}</p>`; return; }
     const { j } = data, c = j.current, h = j.hourly, d = j.daily;
     const [icon, text] = wmo(c.weather_code);
     // Index der aktuellen Stunde in der Stundenliste
@@ -95,7 +149,7 @@
     const [sym, sit] = situation(c.pressure_msl);
     const ageMin = Math.round((Date.now() - data.t) / 60000);
 
-    let html = `
+    let html = alertsHtml() + `
       <div class="wx-now">
         <div class="wx-big">${icon}<b>${r0(c.temperature_2m)}°</b></div>
         <div class="wx-desc"><b>${text}</b><br><small>gefühlt ${r0(c.apparent_temperature)}° · Luftfeuchte ${c.relative_humidity_2m} %</small></div>
@@ -126,7 +180,7 @@
     }
     html += `</ul>
       <p class="hint">${data.gps ? 'Für deinen Standort' : 'Für die Kartenmitte (kein GPS)'} · Stand: vor ${ageMin < 1 ? 'weniger als 1' : ageMin} Min.${navigator.onLine ? '' : ' · offline – letzter bekannter Stand'}<br>
-      Wind in km/h, Pfeil zeigt, wohin der Wind weht. Quelle: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (Wettermodelle u. a. DWD)</p>`;
+      Wind in km/h, Pfeil zeigt, wohin der Wind weht. Quelle: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (Wettermodelle u. a. DWD); Warnungen: <a href="https://www.dwd.de/warnungen" target="_blank" rel="noopener">Deutscher Wetterdienst</a> über Bright Sky</p>`;
     body.innerHTML = html;
   }
 
