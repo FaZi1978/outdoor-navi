@@ -141,9 +141,20 @@
   function drawProfile() {
     const wrap = el('liveProf');
     const pts = state.points.filter((q) => q[2] != null);
-    const show = state.running && pts.length >= 3;
-    wrap.hidden = !show;
-    if (!show) return;
+    // Während der ganzen Tour sichtbar (auch pausiert); solange Daten fehlen, mit Hinweis statt leer
+    wrap.hidden = !state.running;
+    if (!state.running) return;
+    const cv0 = el('liveProfCanvas');
+    if (pts.length < 3) {
+      cv0.getContext('2d').clearRect(0, 0, cv0.width, cv0.height);
+      el('liveUpDown').innerHTML = '';
+      el('liveProfMsg').hidden = false;
+      el('liveProfMsg').textContent = state.points.length >= 10 && !pts.length
+        ? '⛰ Keine Höhendaten – GPS liefert keine Höhe, Höhenmodell braucht Internet'
+        : '⛰ Höhenprofil erscheint nach den ersten Metern …';
+      return;
+    }
+    el('liveProfMsg').hidden = true;
     // Auf-/Abstieg wie in der Tourstatistik (10-m-Schwelle gegen GPS-Schwankungen)
     let up = 0, down = 0, ref = pts[0][2], min = Infinity, max = -Infinity;
     pts.forEach((q) => {
