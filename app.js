@@ -130,7 +130,8 @@ window.addEventListener('offline', () => {
 
 const $ = (id) => document.getElementById(id);
 const trackLine = L.polyline([], { color: '#d6332a', weight: 5, opacity: 0.85 }).addTo(map);
-const posMarker = L.marker([0, 0], { icon: L.divIcon({ className: '', html: '<div class="pos-marker"></div>', iconSize: [18, 18] }) });
+// Positionspunkt mit Blickrichtungs-Kegel (wird in extras.js gedreht)
+const posMarker = L.marker([0, 0], { icon: L.divIcon({ className: '', html: '<div class="pos-wrap"><div class="pos-cone"></div><div class="pos-marker"></div></div>', iconSize: [18, 18] }), interactive: false });
 const accCircle = L.circle([0, 0], { radius: 0, weight: 1, color: '#1e7cf2', fillOpacity: 0.1 });
 let routeLayer = null;
 let targetMarker = null, targetLine = null, target = null;
@@ -227,13 +228,37 @@ function currentAltitude() {
 }
 window.currentAltitude = currentAltitude;
 
+/* ---------- GPS-Glättung (Kalman-Filter) ----------
+   Jede Messung wird nach ihrer Genauigkeit gewichtet: ungenaue Punkte (großer ±-Wert)
+   verschieben die Position wenig, genaue viel. Erlaubte Bewegung zwischen zwei Messungen
+   richtet sich nach der Geschwindigkeit. Ergebnis: weniger Zacken im Track und weniger
+   „Phantom-Kilometer“ beim Stehen. Nach > 60 s ohne Messung wird neu angesetzt. */
+const kf = { lat: null, lng: null, v: 0, t: 0 };
+function smoothFix(lat, lng, acc, t, speed) {
+  const R = Math.max(acc, 3);
+  if (kf.lat == null || t - kf.t > 60000 || R > 500) { Object.assign(kf, { lat, lng, v: R * R, t }); return [lat, lng]; }
+  const dt = Math.max(0, (t - kf.t) / 1000);
+  const q = Math.max(2, speed || 0);              // m/s: erwartete Bewegung
+  kf.v += dt * q * q;
+  const K = kf.v / (kf.v + R * R);                 // Gewicht der neuen Messung (0…1)
+  const mPerDegLat = 111320, mPerDegLng = 111320 * Math.cos(lat * Math.PI / 180);
+  // Sprünge deutlich über dem Möglichen (z. B. 3× Genauigkeit + Weg) nicht glätten, sondern übernehmen
+  const jump = Math.hypot((lat - kf.lat) * mPerDegLat, (lng - kf.lng) * mPerDegLng);
+  if (jump > 3 * R + dt * q * 3 + 50) { Object.assign(kf, { lat, lng, v: R * R, t }); return [lat, lng]; }
+  kf.lat += K * (lat - kf.lat); kf.lng += K * (lng - kf.lng);
+  kf.v = (1 - K) * kf.v; kf.t = t;
+  return [kf.lat, kf.lng];
+}
+
 /* ---------- GPS ---------- */
 function onPosition(pos) {
   const c = pos.coords;
   const alt = correctAlt(c.altitude);
-  const p = [c.latitude, c.longitude, alt != null ? Math.round(alt * 10) / 10 : null, pos.timestamp];
+  const [slat, slng] = smoothFix(c.latitude, c.longitude, c.accuracy, pos.timestamp, c.speed);
+  const p = [+slat.toFixed(7), +slng.toFixed(7), alt != null ? Math.round(alt * 10) / 10 : null, pos.timestamp];
   const prev = lastFix;
-  lastFix = { p, acc: c.accuracy, speed: c.speed, t: pos.timestamp, rawAlt: c.altitude };
+  lastFix = { p, acc: c.accuracy, speed: c.speed, t: pos.timestamp, rawAlt: c.altitude,
+    course: (c.heading != null && !isNaN(c.heading)) ? c.heading : null };
   if (alt != null) elev.smooth = elev.smooth == null ? alt : elev.smooth + 0.25 * (alt - elev.smooth);
   if (c.accuracy <= 30) lookupTerrain(c.latitude, c.longitude, c.altitude, c.altitudeAccuracy);
 
