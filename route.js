@@ -110,7 +110,7 @@
       });
       if (ahead.length) waypoints = [{ lat: +lastFix.p[0].toFixed(6), lng: +lastFix.p[1].toFixed(6) }, ...ahead];
     }
-    nogos.push({ lat: +lat.toFixed(5), lng: +lng.toFixed(5), r: Math.min(Math.max(r, 300), 3000) });
+    nogos.push({ lat: +lat.toFixed(5), lng: +lng.toFixed(5), r: Math.min(Math.max(r, 100), 3000) });
     changed();
     return true;
   };
@@ -208,6 +208,7 @@
     el('plStats').hidden = false;
     drawProfile();
     if (following) updateNav();
+    window.dispatchEvent(new CustomEvent('routechanged'));   // z. B. für Motorrad-Sperrungen (motobans.js)
   }
 
   /* ---------- Höhenprofil ---------- */
