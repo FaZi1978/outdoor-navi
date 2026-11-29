@@ -89,6 +89,8 @@
         tilesForArea(area, 512, z).forEach((k) => {
           const [x, y] = k.split('/').map(Number);
           schutzLayers.forEach((lyr) => jobs.push({ url: leafletUrl(lyr, x, y, z), kind: 'bfn', noRef: true }));
+          // Europa (WDPA) – gleiche 512er-Kacheln
+          if (z >= 5) (window.wdpaLayers || []).forEach((lyr) => jobs.push({ url: leafletUrl(lyr, x, y, z), kind: 'bfn' }));
         });
       }
     }
@@ -266,7 +268,7 @@
     const off = !navigator.onLine;
     el('netState').hidden = !off;
     const maxStored = areas.reduce((m, a) => Math.max(m, a.maxZoom), 0);
-    [otmLayer].concat(window.schutzLayers || []).forEach((lyr) => {
+    [otmLayer].concat(window.schutzLayers || [], window.wdpaLayers || []).forEach((lyr) => {
       if (!('_onlineNative' in lyr)) lyr._onlineNative = lyr.options.maxNativeZoom;   // Online-Standard merken
       const native = off && maxStored ? Math.min(maxStored, lyr._onlineNative || 99) : lyr._onlineNative;
       if (lyr.options.maxNativeZoom !== native) { lyr.options.maxNativeZoom = native; if (lyr._map) lyr.redraw(); }
