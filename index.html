@@ -42,10 +42,16 @@
     <div class="sub">
       <span>⏱ <b id="time">00:00:00</b></span>
       <span>⛰ <b id="alt">–</b> m</span>
+      <span id="sunBox" title="Tageslicht">☀ <b id="sunInfo">–</b></span>
       <span id="pressBox" class="press" title="Luftdruck – antippen für Details">⏲ <b id="press">–</b> hPa <span id="pressTrend"></span></span>
       <span>🎯 <b id="gpsAcc">–</b></span>
       <span>Σ alle Touren: <b id="distAll">0.0</b> km</span>
       <span id="netState" class="net-off" hidden>📴 Offline</span>
+    </div>
+    <!-- Höhenprofil live während der Tour -->
+    <div id="liveProf" class="live-prof" hidden>
+      <canvas id="liveProfCanvas"></canvas>
+      <span id="liveUpDown"></span>
     </div>
   </section>
 
@@ -73,17 +79,21 @@
   </nav>
 
   <div id="menu" hidden>
+    <button id="btnSos" class="danger">🆘 Notfall / mein Standort</button>
     <button id="btnPocket" class="primary">🌙 Taschenmodus (GPS läuft weiter)</button>
     <button id="btnTours" class="primary">📚 Meine Touren</button>
     <button id="btnFitness" class="primary">💪 Fitnessdaten</button>
     <button id="btnOffline">⬇ Offline-Karten</button>
+    <button id="btnBackup">💾 Datensicherung</button>
+    <button id="btnNight">🌃 Nachtmodus: aus</button>
+    <button id="btnBig">🧤 Große Knöpfe: aus</button>
     <button id="btnGpxExport">Track als GPX speichern</button>
     <label class="filebtn">GPX-Route laden<input type="file" id="gpxInput" accept=".gpx,application/gpx+xml" hidden></label>
     <button id="btnRouteClear">Geladene Route entfernen</button>
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 40</p>
+    <p class="hint" id="appVersion">Version 41</p>
   </div>
 
   <!-- Routenplaner -->
@@ -188,6 +198,36 @@
     <button id="pkUnlock" type="button"><span>🔒</span> Zum Entsperren gedrückt halten</button>
   </div>
 
+  <!-- Notfall -->
+  <section id="sos" class="sheet" hidden>
+    <div class="pl-head">
+      <b>🆘 Notfall – mein Standort</b>
+      <button id="sosClose" class="icon small" title="Schließen">✕</button>
+    </div>
+    <div id="sosBody"></div>
+    <a id="sosCall" class="sos-btn call" href="tel:112">📞 112 anrufen</a>
+    <a id="sosSms" class="sos-btn" href="sms:">💬 Standort per SMS senden</a>
+    <div class="pl-buttons">
+      <button id="sosShare">📤 Teilen (WhatsApp …)</button>
+      <button id="sosCopy">📋 Kopieren</button>
+    </div>
+    <p class="hint">112 = Notruf (Feuerwehr, Rettungsdienst, Bergwacht) – funktioniert in ganz Europa, auch ohne SIM-Guthaben. Sag zuerst, <b>wo</b> du bist: die Koordinaten oben vorlesen. Anruf und SMS gehen auch ohne Internet.</p>
+  </section>
+
+  <!-- Datensicherung -->
+  <section id="backup" class="sheet" hidden>
+    <div class="pl-head">
+      <b>💾 Datensicherung</b>
+      <button id="bkClose" class="icon small" title="Schließen">✕</button>
+    </div>
+    <p class="hint">Touren, Fotos und Einstellungen liegen nur im Speicher dieses Handys. Werden die Browserdaten gelöscht oder das Handy gewechselt, sind sie weg. Eine Sicherung speichert alles in <b>einer Datei</b>, die du z. B. in Google Drive ablegen kannst.</p>
+    <p id="bkInfo" class="bk-info"></p>
+    <button id="bkSave" class="primary">⬇ Sicherung speichern (Downloads)</button>
+    <button id="bkShare">📤 Sicherung teilen (Drive, E-Mail …)</button>
+    <label class="filebtn">📥 Sicherung einspielen<input type="file" id="bkFile" accept=".json,application/json" hidden></label>
+    <p id="bkStatus" class="bk-status" hidden></p>
+  </section>
+
   <!-- Kalorien während der Tour -->
   <button id="kcalTile" type="button" title="Kalorienverbrauch (Schätzung) – antippen für Fitnessdaten" hidden></button>
 
@@ -257,12 +297,15 @@
   <script src="photos.js"></script>
   <script src="https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js"></script>
   <script src="military.js"></script>
-  <!-- Schutzhuetten: wieder einkommentieren, sobald huts.json vorhanden ist -->
-  <!-- <script src="huts.js"></script> -->
+  <script src="huts.js"></script>
   <script src="legend.js"></script>
   <script src="weather.js"></script>
   <script src="pocket.js"></script>
   <script src="fitness.js"></script>
+  <script src="backup.js"></script>
+  <script src="sos.js"></script>
+  <script src="extras.js"></script>
+  <script src="display.js"></script>
   <script src="tiles.js"></script>
   <script src="areas.js"></script>
   <script src="offline.js"></script>
