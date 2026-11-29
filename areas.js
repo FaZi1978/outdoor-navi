@@ -147,7 +147,8 @@
   async function zonesAt(latlng) {
     const found = new Map();
     if (militaryHit(latlng)) found.set('mil', '⛔ Militärisches Sperrgebiet – Betreten verboten!');
-    if (navigator.onLine) {
+    // Mit Motorrad/Auto (auf Straßen) keine Schutzgebietswarnungen – nur Sperrgebiete
+    if (navigator.onLine && !(window.travel && travel.cfg.motor)) {
       const L1 = 'Naturschutzgebiete,Biosphaerenreservate_Zonierung,Nationalparke';
       const d = 0.0002;
       const bbox = [latlng.lat - d, latlng.lng - d, latlng.lat + d, latlng.lng + d].join(',');
