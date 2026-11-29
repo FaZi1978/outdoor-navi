@@ -157,8 +157,10 @@
       if (await getTour(id)) return id;   // schon gespeichert
       const stats = computeStats(points, s.activeMs, s.maxSpeed, s.distance);
       // Kalorien (Schätzung) mit den Fitnessdaten zum Zeitpunkt der Tour festhalten
+      stats.mode = s.mode || 'walk';
+      const motor = stats.mode === 'moto' || stats.mode === 'car';
       const fp = window.fitness && fitness.profile();
-      if (fp) { stats.kcal = Math.round(fitness.calcKcal(points) || 0); stats.activity = fp.activity; }
+      if (fp && !motor) { stats.kcal = Math.round(fitness.calcKcal(points) || 0); stats.activity = fp.activity; }
       let image = null, imageComplete = false;
       try { const r = await makeTourImage(points); image = r.blob; imageComplete = r.complete; } catch (e) { console.error('Tourbild', e); }
       const d = new Date(start);
@@ -174,6 +176,11 @@
       return null;
     }
   };
+
+  /* ---------- Fortbewegungsart einer Tour ---------- */
+  const MODE_ICON = { walk: '🥾', bike: '🚲', moto: '🏍', car: '🚗' };
+  const modeIcon = (t) => MODE_ICON[(t.stats && t.stats.mode) || 'walk'];
+  const isMotor = (t) => t.stats && (t.stats.mode === 'moto' || t.stats.mode === 'car');
 
   /* ---------- Formatierung ---------- */
   const kmh = (ms) => (ms * 3.6).toFixed(1).replace('.', ',') + ' km/h';
@@ -209,7 +216,7 @@
         <li data-id="${t.id}">
           ${t.image ? `<img src="${blobUrl(t.image)}" alt="">` : '<div class="t-noimg">🗺</div>'}
           <div class="t-txt">
-            <b>${esc(t.name)}</b>
+            <b>${modeIcon(t)} ${esc(t.name)}</b>
             <small>${dateStr(t.start)}, ${timeStr(t.start)} Uhr</small>
             <span>${fmtKm(t.stats.distance)} km · ${dur(t.stats.activeMs)} · Ø ${kmh(t.stats.avg)}${photoCount(t) ? ` · 📷 ${photoCount(t)}` : ''}</span>
           </div>
@@ -240,7 +247,7 @@
   }
 
   /* ---------- Statistik: Wochen / Monate ---------- */
-  const kcalOf = (t) => t.stats.kcal != null ? t.stats.kcal
+  const kcalOf = (t) => isMotor(t) ? 0 : t.stats.kcal != null ? t.stats.kcal
     : (window.fitness && fitness.profile() ? Math.round(fitness.calcKcal(t.points) || 0) : 0);
   function periodKey(ts, mode) {
     const d = new Date(ts);
@@ -331,6 +338,7 @@
         <div><span>Abstieg</span><b>↘ ${s.down} m</b></div>
         <div><span>Höhe min / max</span><b>${s.minEle != null ? s.minEle + ' / ' + s.maxEle + ' m' : '–'}</b></div>
         ${(() => {
+          if (isMotor(t)) return `<div class="t-kcal"><span>Fortbewegung</span><b>${modeIcon(t)} ${window.travel ? travel.modes[s.mode].name : ''}</b></div>`;
           // Ältere Touren ohne gespeicherten Wert: mit den aktuellen Fitnessdaten nachrechnen
           const k = s.kcal != null ? s.kcal : (window.fitness && fitness.profile() ? Math.round(fitness.calcKcal(t.points) || 0) : null);
           return `<div class="t-kcal"><span>Kalorien (Schätzung)${s.activity ? ' · ' + fitness.activityName(s.activity) : ''}</span><b>${k != null ? '🔥 ≈ ' + k.toLocaleString('de-DE') + ' kcal' : '<small>Fitnessdaten im Menü eintragen</small>'}</b></div>`;
