@@ -57,19 +57,18 @@
     return loading;
   }
 
-  // Hütten-Symbol (Haus auf farbigem Quadrat); bei kleinem Zoom etwas kleiner
-  function icon(h, small) {
-    const t = TYPES[h[2]], s = small ? 20 : 24;
-    return L.divIcon({
+  // Zoomfähiges Hütten-Symbol: wächst mit der Zoomstufe (Zoom 9: 14 px … ab Zoom 16: 34 px)
+  const SIZE = { 9: 14, 10: 16, 11: 18, 12: 20, 13: 23, 14: 26, 15: 30 };
+  const symSize = (z) => SIZE[z] || (z < 9 ? 14 : 34);
+  const iconCache = {};
+  function icon(h, z) {
+    const s = symSize(z), key = h[2] + s;
+    if (iconCache[key]) return iconCache[key];
+    const t = TYPES[h[2]], inner = Math.round(s * 0.6), r = Math.max(3, Math.round(s / 4));
+    return (iconCache[key] = L.divIcon({
       className: '', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
-      html: `<div class="hut-icon${small ? ' small' : ''}" style="background:${t.color}"><svg viewBox="0 0 16 16" width="${small ? 12 : 14}" height="${small ? 12 : 14}"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${h[2] === 's' ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></svg></div>`
-    });
-  }
-  // Dasselbe Symbol als Bild (für die Europa-Hütten aus den Vektorkacheln)
-  function iconImage(type) {
-    const t = TYPES[type];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5" fill="${t.color}" stroke="#fff" stroke-width="2"/><g transform="translate(5 5) scale(0.875)"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${type === 's' ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></g></svg>`;
-    return L.icon({ iconUrl: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), iconSize: [24, 24], iconAnchor: [12, 12] });
+      html: `<div class="hut-icon" style="background:${t.color};width:${s}px;height:${s}px;border-radius:${r}px;border-width:${s < 18 ? 1.5 : 2}px"><svg viewBox="0 0 16 16" width="${inner}" height="${inner}"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${h[2] === 's' ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></svg></div>`
+    }));
   }
 
   function popupHtml(h) {
@@ -98,26 +97,32 @@
 
   // Nur Änderungen zeichnen: vorhandene Symbole bleiben stehen, neue kommen dazu,
   // herausgeschobene werden entfernt (statt bei jedem Verschieben alles neu aufzubauen → flüssiger)
-  const shown = new Map();   // osm-id -> marker
-  let shownSmall = null;
+  const shown = new Map();   // id -> marker
+  let shownZoom = null;
+  const hutId = (h) => h[6] || h[7];   // OSM-ID (Deutschland) bzw. Kennung aus den Kartenkacheln (Europa)
   function draw() {
     if (!map.hasLayer(layer) || !huts) return;
     const z = map.getZoom();
     if (z < 9) { layer.clearLayers(); shown.clear(); return; }
-    // Immer als Hütten-Symbol (keine gefüllten Kreise).
-    // Zoom 9–11: nur echte Hütten (bewirtschaftet/Selbstversorger, kleines Symbol) –
+    // Nur das zoomfähige Hütten-Symbol. Zoom 9–11: nur echte Hütten (bewirtschaftet/Selbstversorger) –
     // die vielen Unterstände erst ab Zoom 12, sonst wäre die Karte zugedeckt.
-    const small = z < 12;
-    if (small !== shownSmall) { layer.clearLayers(); shown.clear(); shownSmall = small; }   // Symbolgröße gewechselt
-    let list = inBounds(map.getBounds().pad(0.15));
-    if (small) list = list.filter((h) => h[2] !== 's');
-    const want = new Set(list.map((h) => h[6]));
+    if (z !== shownZoom) {   // andere Zoomstufe → Symbolgröße anpassen
+      shown.forEach((m) => m.setIcon(icon(m._hut, z)));
+      shownZoom = z;
+    }
+    const b = map.getBounds().pad(0.15);
+    let list = inBounds(b);
+    if (z >= 14) list = list.concat(euInBounds(b));
+    if (z < 12) list = list.filter((h) => h[2] !== 's');
+    const want = new Set(list.map(hutId));
     shown.forEach((m, id) => { if (!want.has(id)) { layer.removeLayer(m); shown.delete(id); } });
     list.forEach((h) => {
-      if (shown.has(h[6])) return;
-      const m = L.marker([h[0], h[1]], { icon: icon(h, small), pane: 'huts', title: h[3] || TYPES[h[2]].label });
+      const id = hutId(h);
+      if (shown.has(id)) return;
+      const m = L.marker([h[0], h[1]], { icon: icon(h, z), pane: 'huts', title: h[3] || TYPES[h[2]].label });
+      m._hut = h;
       m.on('click', (e) => { L.DomEvent.stop(e); openHut(h, m.getLatLng()); });
-      layer.addLayer(m); shown.set(h[6], m);
+      layer.addLayer(m); shown.set(id, m);
     });
   }
 
@@ -129,17 +134,37 @@
   // VectorGrid 1.3 ruft eine in Leaflet 1.9 entfernte Funktion auf → harmloser Ersatz gegen Fehlermeldungen
   if (!L.DomEvent.fakeStop) L.DomEvent.fakeStop = function () {};
   let euLayer = null;
-  const EU_STYLE = {
-    alpine_hut: { icon: iconImage('a'), radius: 12 },
-    shelter: { icon: iconImage('s'), radius: 12 }
-  };
+  // Die Kacheln selbst zeichnen nichts Sichtbares (unsichtbarer Mini-Punkt) – sie liefern nur die Positionen;
+  // angezeigt wird dasselbe zoomfähige Hütten-Symbol wie in Deutschland.
+  const EU_STYLE = { radius: 0.1, stroke: false, fill: false, opacity: 0, fillOpacity: 0 };
   const euKind = (p) => (p.class === 'lodging' && p.subclass === 'alpine_hut') ? 'alpine_hut' : (p.class === 'shelter' ? 'shelter' : null);
+  const euHuts = new Map();   // Kennung -> Hütte im gleichen Format wie huts.json (+ [7] = Kennung)
+  // Positionen aus den geladenen Kacheln einsammeln (doppelte Einträge an Kachelrändern zusammenfassen,
+  // Hütten, die es in der deutschen Liste schon gibt, auslassen)
+  function collectEu() {
+    if (!euLayer) return;
+    Object.entries(euLayer._vectorTiles || {}).forEach(([key, vt]) => {
+      const [x, y, tz] = key.split(':').map(Number);
+      Object.values(vt._features || {}).forEach((f) => {
+        const s = f.feature, k = f.layerName === 'poi' && s && s._point && euKind(s.properties || {});
+        if (!k) return;
+        const ll = map.unproject([x * 256 + s._point.x, y * 256 + s._point.y], tz);
+        const p = s.properties || {};
+        const id = 'eu:' + ll.lat.toFixed(4) + ',' + ll.lng.toFixed(4);
+        if (euHuts.has(id)) return;
+        if (grid && inBounds(L.latLngBounds([ll.lat - 0.0008, ll.lng - 0.0012], [ll.lat + 0.0008, ll.lng + 0.0012]))
+          .some((h) => haversine([h[0], h[1]], [ll.lat, ll.lng]) < 80)) return;   // schon in huts.json
+        euHuts.set(id, [ll.lat, ll.lng, k === 'alpine_hut' ? 'a' : 's', p.name_de || p.name || '', '', '', null, id]);
+      });
+    });
+  }
+  const euInBounds = (b) => [...euHuts.values()].filter((h) => b.contains([h[0], h[1]]));
   async function makeEuLayer() {
     if (euLayer) return euLayer;
     const tj = await (await fetch('https://tiles.openfreemap.org/planet')).json();
     const styles = {};
     (tj.vector_layers || []).forEach((l) => { styles[l.id] = []; });
-    styles.poi = (p) => { const k = euKind(p); return k ? EU_STYLE[k] : []; };
+    styles.poi = (p) => (euKind(p) ? EU_STYLE : []);
     euLayer = L.vectorGrid.protobuf(tj.tiles[0], {
       rendererFactory: L.canvas.tile, vectorTileLayerStyles: styles, pane: 'huts-eu',
       // interactive: nötig, damit die Bibliothek die Punkte je Kachel aufbewahrt (für die Treffer-Prüfung unten)
@@ -148,32 +173,10 @@
       getFeatureId: (() => { let n = 0; return () => ++n; })()
     });
     window.hutsEuLayer = euLayer;
+    // Sobald Kacheln geladen sind: Hütten einsammeln und als Symbole zeichnen
+    euLayer.on('load', () => { collectEu(); draw(); });
     return euLayer;
   }
-  // Antippen: nächsten Hüttenpunkt in den geladenen Kacheln suchen (eigene Treffer-Prüfung –
-  // die Klick-Erkennung der Vektorkachel-Bibliothek funktioniert mit Punkten nicht zuverlässig)
-  map.on('click', (e) => {
-    if (!euLayer || !map.hasLayer(euLayer) || map.getZoom() < 14 || window.plannerOpen || window.photoPlacing) return;
-    const tz = 14, ts = 256;
-    const pt = map.project(e.latlng, tz);
-    const tol = 14 / Math.pow(2, map.getZoom() - tz);   // ca. 14 Bildschirm-Pixel
-    let best = null, bestD = tol;
-    Object.entries(euLayer._vectorTiles || {}).forEach(([key, vt]) => {
-      const [x, y, z] = key.split(':').map(Number);
-      if (z !== tz || !vt._features) return;
-      Object.values(vt._features).forEach((f) => {
-        const s = f.feature, k = f.layerName === 'poi' && s && s._point && euKind(s.properties || {});
-        if (!k) return;
-        const d = Math.hypot(x * ts + s._point.x - pt.x, y * ts + s._point.y - pt.y);
-        if (d < bestD) { bestD = d; best = { s, k, x, y }; }
-      });
-    });
-    if (!best) return;
-    window.hutClickAt = Date.now();
-    const ll = map.unproject([best.x * ts + best.s._point.x, best.y * ts + best.s._point.y], tz);
-    const p = best.s.properties || {};
-    openHut([ll.lat, ll.lng, best.k === 'alpine_hut' ? 'a' : 's', p.name_de || p.name || '', '', '', null], ll);
-  });
   async function syncEu() {
     try {
       const l = await makeEuLayer();
