@@ -1,7 +1,7 @@
 // Service Worker: macht die App offline nutzbar
 // - App-Dateien + Bibliotheken: sofort aus dem Cache, im Hintergrund aktualisieren
 // - Kartenkacheln: Cache zuerst (auch die per „Offline-Karten“ geladenen), sonst Netz
-const APP_CACHE = 'outdoor-app-v43';
+const APP_CACHE = 'outdoor-app-v44';
 const TILE_CACHE = 'outdoor-tiles-v2';     // muss zu offline.js passen
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const APP_FILES = [
@@ -30,6 +30,7 @@ self.addEventListener('activate', (e) => {
 });
 
 const isTile = (url) => url.hostname.endsWith('tile.opentopomap.org')
+  || url.hostname === 'tile.openstreetmap.org'   // nur beim Ansehen zwischengespeichert, nie per Offline-Download
   || (url.hostname === 'geodienste.bfn.de' && !/GetFeatureInfo/i.test(url.search))   // Info-Abfragen nicht cachen
   || (url.hostname === 'data-gis.unep-wcmc.org' && url.pathname.endsWith('/export'))   // Schutzgebiete Europa (Bilder)
   || (url.hostname === 'tiles.openfreemap.org' && url.pathname.endsWith('.pbf'))
