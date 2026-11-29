@@ -4,7 +4,7 @@
    Daten: OpenStreetMap (amenity=shelter, tourism=alpine_hut,
    tourism=wilderness_hut), als Datei huts.json mitgeliefert
    (erzeugt mit update-huts.ps1) – dadurch schnell und offline.
-   Anzeige ab Zoom 9 (Hütten als Punkte), ab Zoom 11 auch Unterstände, ab Zoom 12 mit Symbolen.
+   Anzeige als Hütten-Symbol: ab Zoom 9 Hütten, ab Zoom 12 auch alle Unterstände.
    ========================================================= */
 (function () {
   const KEY = 'outdoorNavi.huts';
@@ -57,12 +57,19 @@
     return loading;
   }
 
-  function icon(h) {
-    const t = TYPES[h[2]];
+  // Hütten-Symbol (Haus auf farbigem Quadrat); bei kleinem Zoom etwas kleiner
+  function icon(h, small) {
+    const t = TYPES[h[2]], s = small ? 20 : 24;
     return L.divIcon({
-      className: '', iconSize: [24, 24], iconAnchor: [12, 12],
-      html: `<div class="hut-icon" style="background:${t.color}"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${h[2] === 's' ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></svg></div>`
+      className: '', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
+      html: `<div class="hut-icon${small ? ' small' : ''}" style="background:${t.color}"><svg viewBox="0 0 16 16" width="${small ? 12 : 14}" height="${small ? 12 : 14}"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${h[2] === 's' ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></svg></div>`
     });
+  }
+  // Dasselbe Symbol als Bild (für die Europa-Hütten aus den Vektorkacheln)
+  function iconImage(type) {
+    const t = TYPES[type];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5" fill="${t.color}" stroke="#fff" stroke-width="2"/><g transform="translate(5 5) scale(0.875)"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${type === 's' ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></g></svg>`;
+    return L.icon({ iconUrl: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), iconSize: [24, 24], iconAnchor: [12, 12] });
   }
 
   function popupHtml(h) {
@@ -89,30 +96,29 @@
     if (btn) btn.onclick = () => { map.closePopup(); setTarget(L.latLng(h[0], h[1])); };
   }
 
+  // Nur Änderungen zeichnen: vorhandene Symbole bleiben stehen, neue kommen dazu,
+  // herausgeschobene werden entfernt (statt bei jedem Verschieben alles neu aufzubauen → flüssiger)
+  const shown = new Map();   // osm-id -> marker
+  let shownSmall = null;
   function draw() {
     if (!map.hasLayer(layer) || !huts) return;
-    layer.clearLayers();
     const z = map.getZoom();
-    if (z < 9) return;
-    const list = inBounds(map.getBounds().pad(0.15));
-    if (z >= 12) {
-      list.forEach((h) => {
-        const m = L.marker([h[0], h[1]], { icon: icon(h), pane: 'huts', title: h[3] || TYPES[h[2]].label });
-        m.on('click', (e) => { L.DomEvent.stop(e); openHut(h, m.getLatLng()); });
-        layer.addLayer(m);
-      });
-    } else {
-      // Zoom 9–10: nur echte Hütten (bewirtschaftet/Selbstversorger) – sonst tausende Punkte → Ruckeln.
-      // Ab Zoom 11 alle Unterstände als Punkte, ab Zoom 12 als Symbole.
-      (z < 11 ? list.filter((h) => h[2] !== 's') : list).forEach((h) => {
-        const m = L.circleMarker([h[0], h[1]], {
-          renderer: canvas, radius: z >= 11 ? 5 : 3.5, weight: 1.5, color: '#fff',
-          fillColor: TYPES[h[2]].color, fillOpacity: 1
-        });
-        m.on('click', (e) => { L.DomEvent.stop(e); openHut(h, m.getLatLng()); });
-        layer.addLayer(m);
-      });
-    }
+    if (z < 9) { layer.clearLayers(); shown.clear(); return; }
+    // Immer als Hütten-Symbol (keine gefüllten Kreise).
+    // Zoom 9–11: nur echte Hütten (bewirtschaftet/Selbstversorger, kleines Symbol) –
+    // die vielen Unterstände erst ab Zoom 12, sonst wäre die Karte zugedeckt.
+    const small = z < 12;
+    if (small !== shownSmall) { layer.clearLayers(); shown.clear(); shownSmall = small; }   // Symbolgröße gewechselt
+    let list = inBounds(map.getBounds().pad(0.15));
+    if (small) list = list.filter((h) => h[2] !== 's');
+    const want = new Set(list.map((h) => h[6]));
+    shown.forEach((m, id) => { if (!want.has(id)) { layer.removeLayer(m); shown.delete(id); } });
+    list.forEach((h) => {
+      if (shown.has(h[6])) return;
+      const m = L.marker([h[0], h[1]], { icon: icon(h, small), pane: 'huts', title: h[3] || TYPES[h[2]].label });
+      m.on('click', (e) => { L.DomEvent.stop(e); openHut(h, m.getLatLng()); });
+      layer.addLayer(m); shown.set(h[6], m);
+    });
   }
 
   /* ---------- Hütten im übrigen Europa ----------
@@ -124,8 +130,8 @@
   if (!L.DomEvent.fakeStop) L.DomEvent.fakeStop = function () {};
   let euLayer = null;
   const EU_STYLE = {
-    alpine_hut: { radius: 7, fill: true, fillColor: TYPES.a.color, fillOpacity: 1, color: '#fff', weight: 2 },
-    shelter: { radius: 6, fill: true, fillColor: TYPES.s.color, fillOpacity: 1, color: '#fff', weight: 2 }
+    alpine_hut: { icon: iconImage('a'), radius: 12 },
+    shelter: { icon: iconImage('s'), radius: 12 }
   };
   const euKind = (p) => (p.class === 'lodging' && p.subclass === 'alpine_hut') ? 'alpine_hut' : (p.class === 'shelter' ? 'shelter' : null);
   async function makeEuLayer() {
