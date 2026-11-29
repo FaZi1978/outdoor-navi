@@ -90,7 +90,8 @@
       <div class="photo-actions" style="margin-top:8px">
         <button data-a="nav">🎯 Hinführen</button>
         <a class="osm-link" href="${osmUrl}" target="_blank" rel="noopener">Details (OSM)</a>
-      </div></div>`;
+      </div>
+      <button class="hut-del" data-a="del">🗑 Hütte von der Karte entfernen</button></div>`;
   }
 
   /* ---------- Fotos einer Hütte ---------- */
@@ -131,6 +132,14 @@
     if (!el) return;
     const btn = el.querySelector('[data-a=nav]');
     if (btn) btn.onclick = () => { map.closePopup(); setTarget(L.latLng(h[0], h[1])); };
+    const del = el.querySelector('[data-a=del]');
+    if (del) del.onclick = () => {
+      if (!confirm(`„${h[3] || TYPES[h[2]].label}“ von der Karte entfernen?\n\nDie Hütte wird nur in deiner App ausgeblendet. Wiederherstellen: ☰ → „Entfernte Hütten wieder zeigen“.`)) return;
+      hidden.add(hutId(h)); saveHidden();
+      map.closePopup();
+      draw();
+      toast('Hütte entfernt – rückgängig: ☰ → Entfernte Hütten wieder zeigen', 5000);
+    };
     const box = el.querySelector('[data-a=photos]');
     renderHutPhotos(h, box);
     // Fotos aufnehmen / auswählen → fest dieser Hütte zugeordnet, Position = Hütte
@@ -150,6 +159,29 @@
   const shown = new Map();   // id -> marker
   let shownZoom = null;
   const hutId = (h) => h[6] || h[7];   // OSM-ID (Deutschland) bzw. Kennung aus den Kartenkacheln (Europa)
+
+  /* ---------- Vom Nutzer entfernte Hütten (nur lokal ausgeblendet) ---------- */
+  const HIDDEN_KEY = 'outdoorNavi.hutsHidden';
+  let hidden = new Set();
+  try { hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []); } catch (e) {}
+  function saveHidden() {
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch (e) {}
+    renderRestoreBtn();
+  }
+  function renderRestoreBtn() {
+    const b = document.getElementById('btnHutsRestore');
+    if (!b) return;
+    b.hidden = !hidden.size;
+    b.textContent = `🏠 Entfernte Hütten wieder zeigen (${hidden.size})`;
+  }
+  document.getElementById('btnHutsRestore').onclick = () => {
+    if (!confirm(`${hidden.size} entfernte Hütte(n) wieder auf der Karte zeigen?`)) return;
+    hidden.clear(); saveHidden();
+    document.getElementById('menu').hidden = true;
+    draw();
+    toast('Alle entfernten Hütten werden wieder gezeigt');
+  };
+  renderRestoreBtn();
   function draw() {
     if (!map.hasLayer(layer) || !huts) return;
     const z = map.getZoom();
@@ -164,6 +196,7 @@
     let list = inBounds(b);
     if (z >= 14) list = list.concat(euInBounds(b));
     if (z < 12) list = list.filter((h) => h[2] !== 's');
+    if (hidden.size) list = list.filter((h) => !hidden.has(hutId(h)));
     const want = new Set(list.map(hutId));
     shown.forEach((m, id) => { if (!want.has(id)) { layer.removeLayer(m); shown.delete(id); } });
     list.forEach((h) => {
