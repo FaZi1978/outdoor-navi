@@ -43,7 +43,10 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 }
 #navBox[hidden] { display: none; }
 #navBox .arrow { font-size: 30px; color: var(--red); transition: transform .3s; }
-#navBox > div:nth-child(2) { flex: 1; }
+#navBox > div:nth-child(2) { flex: 1; min-width: 0; }
+.nav-turn { font-size: 17px; font-weight: 700; line-height: 1.2; margin: 1px 0 2px; }
+.nav-turn[hidden] { display: none; }
+#navBox .arrow { min-width: 34px; text-align: center; }
 
 #controls {
   position: fixed; z-index: 1000; left: 8px; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom));
@@ -66,6 +69,13 @@ button:active { filter: brightness(.9); }
   width: min(320px, calc(100% - 16px)); padding: 10px; display: flex; flex-direction: column; gap: 8px;
 }
 #menu[hidden] { display: none; }
+#modeMenu {
+  position: fixed; z-index: 1001; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom));
+  width: min(300px, calc(100% - 16px)); padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--bg); border-radius: 14px; box-shadow: var(--shadow); backdrop-filter: blur(6px);
+}
+#modeMenu[hidden] { display: none; }
+#modeMenu .hint { margin: 0; }
 .hint { font-size: 12px; color: var(--muted); margin: 2px 4px; }
 
 /* Routenplaner */
