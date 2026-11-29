@@ -18,7 +18,7 @@
     ['<span class="swatch big solid" style="color:#000"></span>', 'Militärisches Sperrgebiet (ab Zoomstufe 9)'],
     ...Object.values(window.hutTypes || {}).map((t, i) => [
       `<div class="hut-icon" style="background:${t.color};margin:auto"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${i === 2 ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></svg></div>`,
-      t.label + (i === 2 ? '<br><small>ab Zoom 9 als Punkt, ab Zoom 12 als Symbol</small>' : '')]),
+      t.label + (i === 2 ? '<br><small>ab Zoom 11 als Punkt, ab Zoom 12 als Symbol (Hütten schon ab Zoom 9)</small>' : '')]),
     ['<div class="pos-marker" style="margin:auto"></div>', 'Deine Position (Kreis = GPS-Genauigkeit)'],
     [line('#d6332a', 5), 'Aufgezeichneter Track'],
     [line('#1f6feb', 6, null, '#fff'), 'Geplante Route'],
