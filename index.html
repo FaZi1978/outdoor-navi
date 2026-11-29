@@ -62,9 +62,11 @@
   <section id="navBox" hidden>
     <div class="arrow" id="navArrow">➤</div>
     <div>
-      <div class="label">Zum Ziel</div>
+      <div class="label" id="navLabel">Zum Ziel</div>
+      <div id="navTurn" class="nav-turn" hidden></div>
       <div><b id="navDist">–</b> · <span id="navDir">–</span></div>
     </div>
+    <button id="navVoice" class="icon" title="Sprachansagen an/aus">🔊</button>
     <button id="navClear" class="icon" title="Ziel entfernen">✕</button>
   </section>
 
@@ -73,10 +75,21 @@
     <button id="btnStart" class="primary">▶ Start</button>
     <button id="btnPause" hidden>⏸ Pause</button>
     <button id="btnStop" class="danger" hidden>■ Stopp</button>
+    <button id="btnMode" class="icon" title="Fortbewegung">🥾</button>
     <button id="btnPlan" class="icon" title="Routenplaner">🧭</button>
     <button id="btnCenter" class="icon" title="Auf Position zentrieren">◎</button>
     <button id="btnMenu" class="icon" title="Mehr">☰</button>
   </nav>
+
+  <!-- Auswahl der Fortbewegungsart -->
+  <div id="modeMenu" hidden>
+    <b>Unterwegs mit …</b>
+    <button data-m="walk">🥾 Wandern</button>
+    <button data-m="bike">🚲 Fahrrad</button>
+    <button data-m="moto">🏍 Motorrad</button>
+    <button data-m="car">🚗 Auto</button>
+    <p class="hint">Bestimmt Routenplanung, Sprachansagen, Kartenführung und ob Kalorien gezählt werden.</p>
+  </div>
 
   <div id="menu" hidden>
     <button id="btnSos" class="danger">🆘 Notfall / mein Standort</button>
@@ -93,7 +106,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 47</p>
+    <p class="hint" id="appVersion">Version 48</p>
   </div>
 
   <!-- Routenplaner -->
@@ -105,6 +118,8 @@
         <option value="trekking">🚲 Fahrrad</option>
         <option value="mtb">🚵 Mountainbike</option>
         <option value="fastbike">🚴 Rennrad</option>
+        <option value="car-eco">🏍 Motorrad (Landstraße)</option>
+        <option value="car-fast">🚗 Auto (schnell)</option>
       </select>
       <button id="plClose" class="icon small" title="Planer schließen">✕</button>
     </div>
@@ -164,6 +179,8 @@
       </label>
       <label>Detailstufe
         <select id="offZoom">
+          <option value="12">Straße – lange Fahrten (Zoom 12)</option>
+          <option value="13">Landstraße (Zoom 13)</option>
           <option value="14">Übersicht (Zoom 14)</option>
           <option value="15" selected>Wandern (Zoom 15)</option>
           <option value="16">Detail (Zoom 16)</option>
@@ -292,6 +309,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
+  <script src="mode.js"></script>
   <script src="wdpa.js"></script>
   <script src="route.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
