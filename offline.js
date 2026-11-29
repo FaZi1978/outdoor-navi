@@ -250,6 +250,8 @@
     if (v) {
       el('menu').hidden = true;
       if (!el('planner').hidden) el('plClose').click();
+      // Motorrad/Auto: lange Strecken → standardmäßig die gröbere Straßen-Detailstufe vorschlagen
+      if (window.travel && travel.cfg.motor && +el('offZoom').value > 13) el('offZoom').value = '12';
       areaLayer.addTo(map); renderList(); renderUsage(); estimate();
     } else {
       map.removeLayer(areaLayer);
