@@ -30,7 +30,8 @@
     ['<div class="photo-marker legend-photo">📷</div>', 'Foto (antippen zum Öffnen)'],
     ['<span class="fire-ramp"></span>', 'Waldbrandgefahr (EFFIS): niedrig → mäßig → hoch → sehr hoch → extrem<br><small>dunkelrote Flächen = aktuelle Brandflächen</small>'],
     ['<span style="display:inline-block;width:40px;height:5px;background:#c62828;border:2px solid #fff;box-shadow:0 0 0 1px #ccc"></span>', 'Verkehr: Stau (rot), stockend (orange), dicht (gelb), Sperrung (violett)'],
-    ['<span style="display:inline-block;width:40px;height:0;border-top:4px dashed #6a1b9a"></span>', 'Für Motorräder gesperrte Straße<br><small>gestrichelt hell = nur zeitweise (z. B. Wochenende)</small>']
+    ['<span style="display:inline-block;width:40px;height:0;border-top:4px dashed #6a1b9a"></span>', 'Für Motorräder gesperrte Straße<br><small>gestrichelt hell = nur zeitweise (z. B. Wochenende)</small>'],
+    ['<div class="bz-icon" style="margin:auto">📸<span>50</span></div>', 'Fester Blitzer mit erlaubtem Tempo (ab Zoom 11)']
   ];
 
   // [Datei, Bezeichnung] – aus der offiziellen OpenTopoMap-Legende
