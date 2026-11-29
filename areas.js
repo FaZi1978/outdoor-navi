@@ -10,8 +10,9 @@
    ========================================================= */
 (function () {
   const BFN = 'https://geodienste.bfn.de/ogc/wms/schutzgebiet';
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
-    'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+  // Reihenfolge: zuletzt am zuverlässigsten erreichbarer Server zuerst
+  const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter'];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // BfN-Ebene → Darstellung; Reihenfolge der Anzeige: NSG, Biosphäre, LSG
@@ -135,6 +136,53 @@
       <a href="${osm}" target="_blank" rel="noopener">In OpenStreetMap ansehen ↗</a>
     </div>`;
   }
+
+  /* ---------- Warnung beim Betreten (während einer Tour) ----------
+     Prüft alle 15 s bzw. nach 40 m: Naturschutzgebiet, Kernzone eines Biosphärenreservats,
+     Nationalpark (amtliche BfN-Daten, online) und militärisches Sperrgebiet (gezeichnete
+     Fläche, auch offline). Beim Betreten: Vibration + Hinweis; beim Verlassen: kurzer Hinweis.
+     Landschaftsschutzgebiete lösen keine Warnung aus (zu großflächig, kaum Verbote). */
+  let inside = new Map();          // key -> Beschreibung
+  let lastCheck = { t: 0, p: null }, checking = false;
+  async function zonesAt(latlng) {
+    const found = new Map();
+    if (militaryHit(latlng)) found.set('mil', '⛔ Militärisches Sperrgebiet – Betreten verboten!');
+    if (navigator.onLine) {
+      const L1 = 'Naturschutzgebiete,Biosphaerenreservate_Zonierung,Nationalparke';
+      const d = 0.0002;
+      const bbox = [latlng.lat - d, latlng.lng - d, latlng.lat + d, latlng.lng + d].join(',');
+      const url = `${BFN}?service=WMS&version=1.3.0&request=GetFeatureInfo&styles=&crs=EPSG:4326&width=101&height=101&i=50&j=50`
+        + `&layers=${L1}&query_layers=${L1}&bbox=${bbox}&info_format=application/geo%2Bjson&feature_count=10`;
+      const j = await (await fetch(url, { referrerPolicy: 'no-referrer' })).json();
+      (j.features || []).forEach((f) => {
+        const p = f.properties || {};
+        if (f.layerName === 'Naturschutzgebiete') found.set('nsg' + p.BFN_ID, `🟥 Naturschutzgebiet „${p.NAME}“ – Wege nicht verlassen`);
+        if (f.layerName === 'Nationalparke') found.set('np' + p.BFN_ID, `🌲 Nationalpark „${p.NAME}“ – Wege nicht verlassen`);
+        if (f.layerName === 'Biosphaerenreservate_Zonierung' && p.ZONIERUNG === 'Kernzone')
+          found.set('kz' + p.BFN_ID, `🟪 Kernzone Biosphärenreservat „${p.NAME}“ – Betreten oft verboten`);
+      });
+    }
+    return found;
+  }
+  setInterval(async () => {
+    if (checking || typeof state === 'undefined' || !state.running || state.paused || !lastFix || lastFix.acc > 50) return;
+    const p = lastFix.p;
+    if (Date.now() - lastCheck.t < 15000 && lastCheck.p && haversine(lastCheck.p, p) < 40) return;
+    checking = true; lastCheck = { t: Date.now(), p };
+    try {
+      const now = await zonesAt(L.latLng(p[0], p[1]));
+      const entered = [...now].filter(([k]) => !inside.has(k));
+      const left = [...inside].filter(([k]) => !now.has(k));
+      if (entered.length) {
+        if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+        toast('⚠ Du betrittst: ' + entered.map(([, v]) => v).join(' · '), 8000);
+      } else if (left.length) {
+        toast('Gebiet verlassen: ' + left.map(([, v]) => v.split(' –')[0]).join(' · '), 4000);
+      }
+      inside = now;
+    } catch (e) { /* offline/Serverfehler: beim nächsten Mal erneut */ }
+    checking = false;
+  }, 5000);
 
   /* ---------- Antippen ---------- */
   let seq = 0;
