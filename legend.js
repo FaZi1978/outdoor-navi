@@ -12,9 +12,9 @@
   const area = (color) => `<span class="swatch big" style="color:${color}"></span>`;
 
   const APP = [
-    [area('#db1414'), 'Naturschutzgebiet (NSG)'],
-    [area('#1a9e33'), 'Landschaftsschutzgebiet (LSG)'],
-    [area('#8f33c7'), 'Biosphärenreservat'],
+    [area('#db1414'), 'Naturschutzgebiet (NSG) / streng geschützt<br><small>Europa: Nationalparks, Naturreservate (IUCN I–IV)</small>'],
+    [area('#1a9e33'), 'Landschaftsschutzgebiet (LSG)<br><small>Europa: geschützte Landschaften (IUCN V)</small>'],
+    [area('#8f33c7'), 'Biosphärenreservat (UNESCO)'],
     ['<span class="swatch big solid" style="color:#000"></span>', 'Militärisches Sperrgebiet (ab Zoomstufe 9)'],
     ...Object.values(window.hutTypes || {}).map((t, i) => [
       `<div class="hut-icon" style="background:${t.color};margin:auto"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 8 8 2.5 14 8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 7.5V13.5H12V7.5" fill="${i === 2 ? 'none' : '#fff'}" stroke="#fff" stroke-width="1.8"/></svg></div>`,
@@ -82,6 +82,7 @@
   OTM_SECTIONS.forEach(([title, items]) => {
     html += `<h3>${title}</h3><ul>${items.map(([f, l]) => row(`<img src="${OTM}${f}" alt="" loading="lazy">`, l)).join('')}</ul>`;
   });
+  html += '<p class="hint">Schutzgebiete: in Deutschland amtliche Daten des Bundesamts für Naturschutz (BfN), im übrigen Europa die Welt-Schutzgebietsdatenbank (WDPA, UNEP-WCMC & IUCN). Schutzhütten: in Deutschland ab Zoom 9, im übrigen Europa ab Zoom 14.</p>';
   html += '<p class="hint">Die Zeichen gelten für die Topokarte. Im Satellitenbild werden nur Straßen und Ortsnamen eingeblendet.</p>';
   html += '<p class="hint">Kartenzeichen: Legende von <a href="https://opentopomap.org/about#legende" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA). Höhenlinien sind braun, Gewässer blau, Siedlungen grau.</p>';
 
