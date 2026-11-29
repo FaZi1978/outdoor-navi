@@ -128,6 +128,8 @@
           instr: a.instruction_de || '', from: a.onset || a.effective, to: a.expires }));
       if (!data) data = { t: 0 };
       data.alerts = { list, t: now, lat: pos.lat, lng: pos.lng, outside };
+      // Waldbrandgefahr am Standort (EFFIS, siehe fire.js)
+      try { if (window.fireRisk) { const f = await fireRisk.dangerAt(pos.lat, pos.lng); data.fire = f ? { level: f.level, label: f.label, color: f.color } : null; } } catch (e) {}
       try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
       badge();
       // Während einer Tour: neue markante Warnungen sofort melden
@@ -141,9 +143,21 @@
     } catch (e) { /* Dienst nicht erreichbar: Warnungen bleiben beim letzten Stand */ }
   }
   const fmtT = (iso) => iso ? new Date(iso).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  // Waldbrandgefahr: ab „hoch“ als Warnung oben, sonst als Zeile
+  function fireHtml() {
+    const f = data && data.fire;
+    if (!f) return '';
+    if (f.level >= 3) return `<details class="wx-alert" style="--c:${f.color}" open>
+      <summary><b>🔥 Waldbrandgefahr ${f.label}</b><small>Stufe ${f.level} von 6 · Vorhersage für heute (EFFIS)</small></summary>
+      <p>${window.fireRisk ? fireRisk.advice(f.level) : ''}</p></details>`;
+    return `<div class="wx-fire"><span class="wx-fire-dot" style="background:${f.color}"></span>Waldbrandgefahr heute: <b>${f.label}</b> <small>(Stufe ${f.level} von 6)</small></div>`;
+  }
   function alertsHtml() {
     const a = data && data.alerts;
-    if (!a) return '';
+    if (!a) return fireHtml();
+    return fireHtml() + alertsList(a);
+  }
+  function alertsList(a) {
     if (!a.list.length) return a.outside
       ? '<div class="wx-ok">✔ Keine Auffälligkeiten in der Vorhersage (24 h)<br><small>Außerhalb Deutschlands: keine amtlichen Warnungen verfügbar – bitte lokalen Wetterdienst beachten.</small></div>'
       : '<div class="wx-ok">✔ Keine amtlichen Wetterwarnungen (DWD)</div>';
