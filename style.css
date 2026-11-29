@@ -194,7 +194,17 @@ button:disabled { opacity: .5; }
   width: 24px; height: 24px; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45);
   display: flex; align-items: center; justify-content: center; box-sizing: border-box;
 }
-.hut-icon.small { width: 20px; height: 20px; border-radius: 5px; }
+/* Fotos im Hütten-Fenster */
+.hut-photos { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; }
+.hut-thumb { position: relative; flex: none; }
+.hut-thumb img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; display: block; cursor: pointer; }
+.hut-thumb button {
+  position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; flex: none;
+  border-radius: 50%; font-size: 12px; line-height: 22px; background: rgba(0,0,0,.6); color: #fff;
+}
+.hut-nophoto { color: #5f6b62; }
+.hut-photo-btns { display: flex; gap: 6px; margin-top: 8px; }
+.hut-photo-btns .filebtn { font-size: 13px; padding: 8px 6px; }
 .hut-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #2f6b3a; margin-right: 5px; vertical-align: -1px; }
 .hut-pop { font-size: 14px; min-width: 190px; }
 /* Europa-Hütten: Tipps gehen an die Karte (eigene Treffer-Prüfung in huts.js), nicht an die Kacheln */
