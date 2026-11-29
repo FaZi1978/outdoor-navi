@@ -320,6 +320,17 @@ button:disabled { opacity: .5; }
 #kcalTile b { font-size: 18px; }
 #kcalTile small { font-size: 11px; color: #5f6b62; }
 
+/* Verkehrsmeldungen (Autobahn) */
+.tr-icon {
+  width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5);
+  display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; box-sizing: border-box;
+}
+.tr-pop b { display: block; font-size: 15px; margin-top: 2px; }
+.tr-pop small { display: block; color: #5f6b62; }
+.tr-pop p { margin: 6px 0; font-size: 13px; }
+.tr-facts { font-weight: 700; margin-top: 4px; }
+.tr-avoid { width: 100%; font-size: 14px; padding: 9px; margin: 2px 0 6px; }
+
 /* Info-Fenster Schutz- und Sperrgebiete */
 .area-pop .leaflet-popup-content { margin: 10px 12px; font-size: 13px; line-height: 1.35; }
 .ai-item + .ai-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e6e2; }
