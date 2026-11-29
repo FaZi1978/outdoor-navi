@@ -445,6 +445,117 @@ progress[hidden] { display: none; }
   width: 18px; height: 18px; border-radius: 50%; background: #1e7cf2;
   border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(30,124,242,.4), var(--shadow);
 }
+/* Blickrichtung: Kegel hinter dem Positionspunkt (zeigt bei rotate(0) nach Norden) */
+.pos-wrap { position: relative; width: 18px; height: 18px; }
+.pos-wrap .pos-marker { position: absolute; inset: 0; }
+.pos-cone {
+  display: none; position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px;
+  border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from -28deg, rgba(30,124,242,.55) 0deg 56deg, transparent 56deg 360deg);
+  -webkit-mask: radial-gradient(circle, #000 25%, rgba(0,0,0,.6) 45%, transparent 70%);
+  mask: radial-gradient(circle, #000 25%, rgba(0,0,0,.6) 45%, transparent 70%);
+}
+
+/* Tageslicht: < 1 Stunde bis Sonnenuntergang */
+#sunInfo.warn { color: #c26a00; }
+
+/* Höhenprofil live (unter den oberen Kacheln) */
+.live-prof {
+  grid-column: 1 / -1; position: relative; height: 52px; padding: 4px 6px;
+  background: var(--bg); border-radius: 14px; box-shadow: var(--shadow); backdrop-filter: blur(6px);
+}
+.live-prof[hidden] { display: none; }
+.live-prof canvas { width: 100%; height: 100%; display: block; }
+.live-prof span { position: absolute; right: 10px; top: 4px; font-size: 11px; color: var(--muted); }
+.live-prof span b { color: var(--ink); }
+/* Profil sichtbar → Zoom-/Kartenkacheln und Kalorienkachel tiefer setzen, damit nichts verdeckt wird */
+body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-left,
+body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-right { top: 212px; }
+body:has(#stats.open #liveProf:not([hidden])) #kcalTile { top: calc(302px + env(safe-area-inset-top)); }
+
+/* Menü: bei vielen Einträgen scrollbar */
+#menu { max-height: calc(100% - 110px - env(safe-area-inset-bottom)); overflow-y: auto; }
+
+/* Notfall + Datensicherung */
+#sos, #backup {
+  position: fixed; z-index: 1003; left: 8px; right: 8px;
+  top: calc(8px + env(safe-area-inset-top)); bottom: calc(84px + env(safe-area-inset-bottom));
+  max-width: 480px; margin: 0 auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg); border-radius: 14px; box-shadow: var(--shadow); backdrop-filter: blur(6px);
+  overflow-y: auto; font-size: 14px;
+}
+#sos[hidden], #backup[hidden] { display: none; }
+#sos .hint, #backup .hint { margin: 0; }
+.sos-coord { font-size: 26px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .02em; padding: 4px 0; user-select: all; }
+.sos-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid rgba(127,127,127,.2); }
+.sos-row span { color: var(--muted); }
+.sos-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.sos-wait { text-align: center; padding: 20px 0; }
+.sos-btn {
+  display: block; text-align: center; text-decoration: none; font-weight: 700; font-size: 17px;
+  padding: 13px; border-radius: 10px; background: #e4e9e5; color: #1d241f;
+}
+.sos-btn.call { background: var(--red); color: #fff; font-size: 20px; }
+.bk-info { margin: 0; }
+.bk-status { margin: 0; font-weight: 600; }
+.bk-status.warn, .bk-info .warn { color: var(--red); }
+
+/* Unwetterwarnungen im Wetterfenster */
+.wx-alert { border-left: 5px solid var(--c); background: rgba(127,127,127,.1); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
+.wx-alert summary { cursor: pointer; list-style: none; }
+.wx-alert summary b { display: block; }
+.wx-alert summary small { color: var(--muted); }
+.wx-alert p { margin: 6px 0 2px; font-size: 13px; }
+.wx-ok { font-size: 13px; color: #2f7a3e; margin-bottom: 6px; }
+.legend-btn.wx-warn { position: relative; }
+.legend-btn.wx-warn::after {
+  content: '!'; position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 50%;
+  background: #d6332a; color: #fff; font: 800 11px/16px system-ui, sans-serif; text-align: center;
+}
+
+/* Statistik */
+.t-statsbtn { flex: none; font-size: 14px; padding: 9px; margin-bottom: 6px; }
+.st-tabs { display: flex; gap: 8px; }
+.st-tabs button { font-size: 14px; padding: 8px; }
+.st-chart { width: 100%; height: 130px; display: block; margin-top: 8px; }
+.st-chart rect { fill: var(--green-l); }
+.st-chart rect.cur { fill: #e08a00; }
+.st-labels { display: grid; grid-template-columns: repeat(12, 1fr); font-size: 10px; color: var(--muted); text-align: center; white-space: nowrap; }
+.st-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.st-table th { font-size: 11px; color: var(--muted); font-weight: 600; text-align: right; }
+.st-table td { text-align: right; padding: 4px 2px; border-bottom: 1px solid rgba(127,127,127,.2); }
+.st-table td:first-child, .st-table th:first-child { text-align: left; }
+
+/* ---------- Nachtmodus ---------- */
+body.night { --bg: rgba(18, 20, 19, 0.95); --ink: #e6e0d4; --muted: #9b958a; --shadow: 0 2px 10px rgba(0,0,0,.6); background: #111; }
+body.night button:not(.primary):not(.danger), body.night .filebtn:not(.primary), body.night .sos-btn:not(.call),
+body.night .legend-btn, body.night #kcalTile, body.night .leaflet-bar a, body.night select, body.night input {
+  background: #262b28; color: #e6e0d4; border-color: #333;
+}
+body.night button.primary { background: #2a4a32; }
+body.night #menu button.on { outline: 2px solid #6fa37a; }
+body.night #map.leaflet-container { background: #1b1d1c; }
+/* Topokarte: invertiert → dunkler Grund, helle Linien; Farben über hue-rotate annähernd erhalten */
+body.night:not(.base-sat) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.8); }
+body.night.base-sat .leaflet-tile-pane { filter: brightness(.6); }
+body.night .leaflet-popup-content-wrapper, body.night .leaflet-popup-tip { background: #1e2220; color: #e6e0d4; }
+body.night .leaflet-control-layers { background: #1e2220; color: #e6e0d4; }
+body.night .ai-item small, body.night .ai-kind { color: #9b958a; }
+#menu button.on { box-shadow: inset 0 0 0 2px var(--green-l); }
+
+/* ---------- Große Knöpfe (z. B. mit Handschuhen) ---------- */
+body.big button, body.big .filebtn, body.big .sos-btn { font-size: 19px; padding: 16px 14px; }
+body.big #controls { padding: 10px; gap: 10px; }
+body.big button.icon { flex-basis: 64px; font-size: 24px; }
+body.big .legend-btn { width: 56px; height: 56px; font-size: 27px; }
+body.big .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 24px; }
+body.big #menu { width: min(380px, calc(100% - 16px)); }
+body.big .value b { font-size: 32px; }
+body.big .sub { font-size: 14px; }
+body.big #pkUnlock { font-size: 19px; padding: 20px 28px; }
+/* Untere Leiste ist höher → Fenster darüber etwas höher ansetzen */
+body.big #menu, body.big #navBox, body.big #offline, body.big #tours, body.big #weather, body.big #fitness,
+body.big #sos, body.big #backup, body.big #legend { bottom: calc(100px + env(safe-area-inset-bottom)); }
 .leaflet-top.leaflet-left, .leaflet-top.leaflet-right { top: 150px; }
 
 /* Schutzgebiete (Kacheln vom BfN, per SVG-Filter eingefärbt) */
