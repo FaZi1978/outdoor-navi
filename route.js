@@ -255,8 +255,26 @@
       const d = haversine(me, routeCoords[i]);
       if (d < bestD) { bestD = d; best = i; }
     }
+    checkOffRoute(bestD);
     return { remaining: routeCum[routeCum.length - 1] - routeCum[best] + bestD, offRoute: bestD };
   };
+
+  // Abweichung von der Route melden: > 50 m (zweimal hintereinander, gegen GPS-Ausreißer) → Vibration + Hinweis;
+  // zurück unter 30 m → „Wieder auf der Route“. Ungenaue GPS-Positionen werden nicht bewertet.
+  let offCount = 0, isOff = false;
+  function checkOffRoute(d) {
+    if (!lastFix || lastFix.acc > 35 || Date.now() - lastFix.t > 15000) return;
+    if (d > 50) {
+      if (++offCount >= 2 && !isOff) {
+        isOff = true;
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+        toast(`⚠ Abseits der Route: ${Math.round(d)} m – roter Pfeil zeigt zum Ziel`, 6000);
+      }
+    } else {
+      offCount = 0;
+      if (isOff && d < 30) { isOff = false; if (navigator.vibrate) navigator.vibrate(120); toast('✔ Wieder auf der Route'); }
+    }
+  }
 
   /* ---------- GPX-Export der geplanten Route ---------- */
   el('plGpx').onclick = () => {
