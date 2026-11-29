@@ -414,6 +414,7 @@ $('btnStart').onclick = () => {
   }
   follow = true; requestWakeLock(); save(); render();
   if (window.topTiles) topTiles.show();   // Statistik-Kacheln oben automatisch einblenden
+  if (window.drawLiveProfile) drawLiveProfile();   // Höhenprofil-Zeile sofort zeigen
 };
 $('btnPause').onclick = () => {
   state.activeMs = activeMs(); state.paused = true; state.resumedAt = null;
@@ -490,7 +491,18 @@ $('navClear').onclick = () => {
 };
 
 /* ---------- Menü: GPX ---------- */
-$('btnMenu').onclick = () => { $('menu').hidden = !$('menu').hidden; };
+$('btnMenu').onclick = () => { $('menu').hidden = !$('menu').hidden; if (!$('menu').hidden) renderErrors(); };
+// Fehlerprotokoll unten im Menü (siehe index.html) – mit Knopf zum Löschen
+function renderErrors() {
+  let l = [];
+  try { l = JSON.parse(localStorage.getItem('outdoorNavi.errors') || '[]'); } catch (e) {}
+  const box = $('appErrors');
+  box.hidden = !l.length;
+  if (!l.length) return;
+  box.innerHTML = '<b>Fehlerprotokoll</b> <small>(Screenshot hilft bei der Fehlersuche)</small><br>'
+    + l.map((s) => s.replace(/[<>&]/g, '')).join('<br>') + '<br><button id="errClear" class="small-btn">Protokoll löschen</button>';
+  $('errClear').onclick = () => { localStorage.removeItem('outdoorNavi.errors'); renderErrors(); };
+}
 map.on('click', () => { $('menu').hidden = true; });
 
 $('btnGpxExport').onclick = () => {
