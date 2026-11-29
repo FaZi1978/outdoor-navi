@@ -455,6 +455,8 @@ progress[hidden] { display: none; }
   -webkit-mask: radial-gradient(circle, #000 25%, rgba(0,0,0,.6) 45%, transparent 70%);
   mask: radial-gradient(circle, #000 25%, rgba(0,0,0,.6) 45%, transparent 70%);
 }
+/* Richtung nur aus der Bewegung (kein Kompass): etwas blasser */
+.pos-cone.gps-dir { opacity: .65; }
 
 /* Tageslicht: < 1 Stunde bis Sonnenuntergang */
 #sunInfo.warn { color: #c26a00; }
