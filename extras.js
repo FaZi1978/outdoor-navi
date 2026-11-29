@@ -10,31 +10,80 @@
   const el = (id) => document.getElementById(id);
 
   /* ---------- 1) Blickrichtung ---------- */
-  let heading = null, shown = null, compassAt = 0;
+  // Quellen (in dieser Reihenfolge):
+  //  a) Kompass über „deviceorientationabsolute“ (Android) bzw. webkitCompassHeading (iPhone)
+  //  b) Ersatz: AbsoluteOrientationSensor (Chrome/Android, falls a) nichts liefert)
+  //  c) ohne Kompass bzw. in Bewegung: Laufrichtung aus den GPS-Positionen (ab Schritttempo)
+  let heading = null, shown = null, compassAt = 0, compassSrc = '';
   function screenAngle() {
     return (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   }
-  function onOrient(e) {
-    let h = null;
-    if (e.webkitCompassHeading != null) h = e.webkitCompassHeading;                 // iPhone
-    else if (e.absolute !== false && e.alpha != null) h = 360 - e.alpha;           // Android (absolut)
+  function setCompass(h, src) {
     if (h == null || isNaN(h)) return;
     heading = (h + screenAngle() + 360) % 360;
-    compassAt = Date.now();
+    compassAt = Date.now(); compassSrc = src;
   }
-  if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOrient);
-  else window.addEventListener('deviceorientation', onOrient);
+  function onOrient(e) {
+    if (e.webkitCompassHeading != null) setCompass(e.webkitCompassHeading, 'ios');           // iPhone
+    else if (e.absolute === true && e.alpha != null) setCompass(360 - e.alpha, 'abs');        // Android, nordbezogen
+  }
+  window.addEventListener('deviceorientationabsolute', onOrient);
+  window.addEventListener('deviceorientation', onOrient);
+  // b) Generic-Sensor-API: liefert nordbezogene Lage als Quaternion
+  function startSensor() {
+    if (!('AbsoluteOrientationSensor' in window)) return;
+    try {
+      const s = new AbsoluteOrientationSensor({ frequency: 20, referenceFrame: 'screen' });
+      s.addEventListener('reading', () => {
+        if (Date.now() - compassAt < 1500 && compassSrc !== 'sensor') return;   // a) hat Vorrang
+        const [x, y, z, w] = s.quaternion;
+        const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * 180 / Math.PI;
+        heading = (360 - yaw + 360) % 360; compassAt = Date.now(); compassSrc = 'sensor';
+      });
+      s.addEventListener('error', () => {});
+      s.start();
+    } catch (e) { /* nicht erlaubt/vorhanden */ }
+  }
+  startSensor();
   // iPhone: Kompass braucht eine Freigabe – beim Antippen von ◎ anfragen
   el('btnCenter').addEventListener('click', () => {
     if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {});
   });
+
+  // c) Laufrichtung aus GPS: Richtung zwischen Positionen, die mind. 8 m auseinander liegen
+  let moveRef = null, moveDir = null, moveAt = 0;
+  function trackMovement() {
+    if (!lastFix || lastFix.acc > 30) return;
+    const p = lastFix.p;
+    if (!moveRef) { moveRef = p; return; }
+    if (haversine(moveRef, p) >= 8) {
+      moveDir = lastFix.course != null && lastFix.speedCalc > 1 ? lastFix.course : bearing(moveRef, p);
+      moveAt = Date.now(); moveRef = p;
+    }
+  }
+
+  // Einmaliger Hinweis, wenn das Handy keine Kompassdaten liefert
+  let hinted = false;
+  setTimeout(() => {
+    if (!hinted && !compassAt && lastFix) {
+      hinted = true;
+      toast('🧭 Kein Kompass verfügbar – Blickrichtung erscheint beim Gehen. Tipp: Browser-Einstellungen → Website → Bewegungssensoren erlauben', 8000);
+    }
+  }, 15000);
+
   function drawHeading() {
     const cone = document.querySelector('.pos-cone');
     if (!cone) return;
-    let h = heading;
-    // Schnell unterwegs (Rad, > 7 km/h): GPS-Fahrtrichtung ist zuverlässiger als der Kompass
-    if (lastFix && lastFix.speedCalc > 2 && lastFix.course != null) h = lastFix.course;
-    if (h == null || (Date.now() - compassAt > 5000 && !(lastFix && lastFix.speedCalc > 2))) { cone.style.display = 'none'; return; }
+    trackMovement();
+    const compassOk = heading != null && Date.now() - compassAt < 5000;
+    const moving = lastFix && lastFix.speedCalc > 0.8 && moveDir != null && Date.now() - moveAt < 20000;
+    let h = null;
+    // Zügig unterwegs (> 7 km/h, z. B. Rad): Bewegungsrichtung ist zuverlässiger als der Kompass
+    if (moving && lastFix.speedCalc > 2) h = moveDir;
+    else if (compassOk) h = heading;
+    else if (moving) h = moveDir;
+    cone.classList.toggle('gps-dir', h != null && h === moveDir && !compassOk);
+    if (h == null) { cone.style.display = 'none'; return; }
     // weich drehen, den kürzeren Weg nehmen
     if (shown == null) shown = h;
     let d = ((h - shown + 540) % 360) - 180;
