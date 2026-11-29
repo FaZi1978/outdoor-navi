@@ -69,14 +69,16 @@
     const t = TYPES[h[2]];
     const name = h[3] || t.label;
     const sub = [h[3] ? t.label : '', SHELTER[h[4]] || ''].filter(Boolean).join(' · ');
-    const osm = { n: 'node', w: 'way', r: 'relation' }[h[6][0]] + '/' + h[6].slice(1);
+    // Europa-Hütten (aus Kartenkacheln) haben keine OSM-ID → Link auf die Kartenposition
+    const osmUrl = h[6] ? `https://www.openstreetmap.org/${{ n: 'node', w: 'way', r: 'relation' }[h[6][0]]}/${h[6].slice(1)}`
+      : `https://www.openstreetmap.org/?mlat=${h[0].toFixed(5)}&mlon=${h[1].toFixed(5)}#map=17/${h[0].toFixed(5)}/${h[1].toFixed(5)}`;
     const dist = lastFix ? ' · ' + fmtDist(haversine(lastFix.p, [h[0], h[1]])) + ' entfernt' : '';
     return `<div class="hut-pop"><b>${name.replace(/</g, '&lt;')}</b>
       ${sub ? `<br><small>${sub}</small>` : ''}
       <br><small>${h[5] ? '⛰ ' + h[5] + ' m' : ''}${dist}</small>
       <div class="photo-actions" style="margin-top:8px">
         <button data-a="nav">🎯 Hinführen</button>
-        <a class="osm-link" href="https://www.openstreetmap.org/${osm}" target="_blank" rel="noopener">Details (OSM)</a>
+        <a class="osm-link" href="${osmUrl}" target="_blank" rel="noopener">Details (OSM)</a>
       </div></div>`;
   }
 
@@ -113,7 +115,69 @@
     }
   }
 
+  /* ---------- Hütten im übrigen Europa ----------
+     Quelle: die Kartenkacheln von OpenFreeMap (OpenStreetMap), Ebene „poi“ – dieselben Kacheln wie
+     für die Sperrgebiete. Enthalten Hütten (alpine_hut) und Schutzhütten (shelter), aber nur in der
+     höchsten Detailstufe → Anzeige ab Zoom 14. In Deutschland liegen sie unter den eigenen Symbolen. */
+  map.createPane('huts-eu').style.zIndex = 605;
+  // VectorGrid 1.3 ruft eine in Leaflet 1.9 entfernte Funktion auf → harmloser Ersatz gegen Fehlermeldungen
+  if (!L.DomEvent.fakeStop) L.DomEvent.fakeStop = function () {};
+  let euLayer = null;
+  const EU_STYLE = {
+    alpine_hut: { radius: 7, fill: true, fillColor: TYPES.a.color, fillOpacity: 1, color: '#fff', weight: 2 },
+    shelter: { radius: 6, fill: true, fillColor: TYPES.s.color, fillOpacity: 1, color: '#fff', weight: 2 }
+  };
+  const euKind = (p) => (p.class === 'lodging' && p.subclass === 'alpine_hut') ? 'alpine_hut' : (p.class === 'shelter' ? 'shelter' : null);
+  async function makeEuLayer() {
+    if (euLayer) return euLayer;
+    const tj = await (await fetch('https://tiles.openfreemap.org/planet')).json();
+    const styles = {};
+    (tj.vector_layers || []).forEach((l) => { styles[l.id] = []; });
+    styles.poi = (p) => { const k = euKind(p); return k ? EU_STYLE[k] : []; };
+    euLayer = L.vectorGrid.protobuf(tj.tiles[0], {
+      rendererFactory: L.canvas.tile, vectorTileLayerStyles: styles, pane: 'huts-eu',
+      // interactive: nötig, damit die Bibliothek die Punkte je Kachel aufbewahrt (für die Treffer-Prüfung unten)
+      interactive: true, minZoom: 14, maxNativeZoom: 14, maxZoom: 19,
+      // eindeutige Kennung je Punkt – nur dann legt die Bibliothek die Punkte je Kachel ab
+      getFeatureId: (() => { let n = 0; return () => ++n; })()
+    });
+    window.hutsEuLayer = euLayer;
+    return euLayer;
+  }
+  // Antippen: nächsten Hüttenpunkt in den geladenen Kacheln suchen (eigene Treffer-Prüfung –
+  // die Klick-Erkennung der Vektorkachel-Bibliothek funktioniert mit Punkten nicht zuverlässig)
+  map.on('click', (e) => {
+    if (!euLayer || !map.hasLayer(euLayer) || map.getZoom() < 14 || window.plannerOpen || window.photoPlacing) return;
+    const tz = 14, ts = 256;
+    const pt = map.project(e.latlng, tz);
+    const tol = 14 / Math.pow(2, map.getZoom() - tz);   // ca. 14 Bildschirm-Pixel
+    let best = null, bestD = tol;
+    Object.entries(euLayer._vectorTiles || {}).forEach(([key, vt]) => {
+      const [x, y, z] = key.split(':').map(Number);
+      if (z !== tz || !vt._features) return;
+      Object.values(vt._features).forEach((f) => {
+        const s = f.feature, k = f.layerName === 'poi' && s && s._point && euKind(s.properties || {});
+        if (!k) return;
+        const d = Math.hypot(x * ts + s._point.x - pt.x, y * ts + s._point.y - pt.y);
+        if (d < bestD) { bestD = d; best = { s, k, x, y }; }
+      });
+    });
+    if (!best) return;
+    window.hutClickAt = Date.now();
+    const ll = map.unproject([best.x * ts + best.s._point.x, best.y * ts + best.s._point.y], tz);
+    const p = best.s.properties || {};
+    openHut([ll.lat, ll.lng, best.k === 'alpine_hut' ? 'a' : 's', p.name_de || p.name || '', '', '', null], ll);
+  });
+  async function syncEu() {
+    try {
+      const l = await makeEuLayer();
+      if (map.hasLayer(layer) && !map.hasLayer(l)) l.addTo(map);
+      if (!map.hasLayer(layer) && map.hasLayer(l)) map.removeLayer(l);
+    } catch (e) { /* offline: nur deutsche Hütten */ }
+  }
+
   layerControl.addOverlay(layer, '<span class="hut-dot"></span>Schutzhütten<span class="huts-count"></span>');
+  map.on('layeradd layerremove', (e) => { if (e.layer === layer) syncEu(); });
   map.on('moveend zoomend', draw);
   map.on('overlayadd overlayremove', (e) => {
     if (e.layer !== layer) return;
