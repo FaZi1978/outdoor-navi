@@ -68,7 +68,7 @@
     try {
       const url = `${API}?latitude=${pos.lat.toFixed(3)}&longitude=${pos.lng.toFixed(3)}`
         + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl'
-        + '&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m'
+        + '&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snowfall'
         + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant'
         + '&forecast_days=5&timezone=auto&wind_speed_unit=kmh';
       const res = await fetch(url);
@@ -88,18 +88,46 @@
     severe: { t: 'Unwetterwarnung', c: '#d6332a' }, extreme: { t: 'Extremes Unwetter', c: '#8b1a8b' }
   };
   const warned = new Set();   // während der Tour schon gemeldete Warnungen
+  // Außerhalb Deutschlands gibt es keine frei abrufbaren amtlichen Warnungen →
+  // eigene Hinweise aus der Vorhersage der nächsten 24 Stunden (deutlich als solche gekennzeichnet)
+  function forecastHints() {
+    if (!data || !data.j || !data.j.hourly) return [];
+    const h = data.j.hourly, c = data.j.current;
+    let i0 = h.time.findIndex((t) => t.slice(0, 13) === (c ? c.time.slice(0, 13) : ''));
+    if (i0 < 0) i0 = 0;
+    const hints = [];
+    const first = (test) => { for (let i = i0; i < Math.min(i0 + 24, h.time.length); i++) if (test(i)) return i; return -1; };
+    const max = (arr) => Math.max(...arr.slice(i0, i0 + 24).filter((v) => v != null));
+    const at = (i) => `ab ${h.time[i].slice(11, 13)} Uhr` + (h.time[i].slice(0, 10) !== h.time[i0].slice(0, 10) ? ' (morgen)' : '');
+    const add = (sev, head, desc, i) => hints.push({ id: 'fc-' + head, sev, head, desc, instr: '', from: h.time[i], to: null, own: true, when: at(i) });
+    let i = first((k) => h.weather_code[k] >= 95);
+    if (i >= 0) add('moderate', 'Gewitter möglich', 'Die Vorhersage zeigt Gewitter. Exponierte Grate, Gipfel und einzelne Bäume meiden.', i);
+    const g = h.wind_gusts_10m ? max(h.wind_gusts_10m) : 0;
+    if (g >= 60) { i = first((k) => h.wind_gusts_10m[k] >= 60); add(g >= 90 ? 'severe' : 'moderate', `Sturmböen bis ${Math.round(g)} km/h`, 'Im Wald auf herabfallende Äste achten, Grate meiden.', i); }
+    i = first((k) => h.precipitation[k] >= 10);
+    if (i >= 0) add('moderate', 'Starkregen möglich', `Bis ${Math.round(max(h.precipitation))} mm pro Stunde. Bäche können schnell anschwellen.`, i);
+    const snow = h.snowfall ? h.snowfall.slice(i0, i0 + 24).reduce((s, v) => s + (v || 0), 0) : 0;
+    if (snow >= 10) { i = first((k) => h.snowfall[k] > 0); add('moderate', `Schneefall, ca. ${Math.round(snow)} cm in 24 h`, 'Wege können verschneit und rutschig sein.', i); }
+    const tmin = Math.min(...h.temperature_2m.slice(i0, i0 + 24));
+    if (tmin <= -10) { i = first((k) => h.temperature_2m[k] <= -10); add('moderate', `Strenger Frost bis ${Math.round(tmin)} °C`, 'Auf Unterkühlung achten, warme Reserve-Kleidung mitnehmen.', i); }
+    const tmax = Math.max(...h.temperature_2m.slice(i0, i0 + 24));
+    if (tmax >= 32) { i = first((k) => h.temperature_2m[k] >= 32); add('moderate', `Hitze bis ${Math.round(tmax)} °C`, 'Viel trinken, Mittagshitze meiden.', i); }
+    return hints;
+  }
+
   async function loadAlerts(pos) {
     if (!navigator.onLine) return;
     try {
       const r = await fetch(`https://api.brightsky.dev/alerts?lat=${pos.lat.toFixed(3)}&lon=${pos.lng.toFixed(3)}`);
-      if (!r.ok) return;
-      const j = await r.json();
+      const outside = r.status === 404;   // „Requested position is not covered by the DWD“ → außerhalb Deutschlands
+      if (!r.ok && !outside) return;
+      const j = outside ? { alerts: [] } : await r.json();
       const now = Date.now();
-      const list = (j.alerts || []).filter((a) => !a.expires || Date.parse(a.expires) > now)
+      const list = outside ? forecastHints() : (j.alerts || []).filter((a) => !a.expires || Date.parse(a.expires) > now)
         .map((a) => ({ id: a.alert_id || a.id, sev: a.severity, head: a.headline_de || a.event_de, desc: a.description_de || '',
           instr: a.instruction_de || '', from: a.onset || a.effective, to: a.expires }));
       if (!data) data = { t: 0 };
-      data.alerts = { list, t: now, lat: pos.lat, lng: pos.lng };
+      data.alerts = { list, t: now, lat: pos.lat, lng: pos.lng, outside };
       try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
       badge();
       // Während einer Tour: neue markante Warnungen sofort melden
@@ -107,7 +135,7 @@
         list.filter((a) => a.sev !== 'minor' && !warned.has(a.id)).forEach((a) => {
           warned.add(a.id);
           if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
-          toast('⚠ ' + a.head + ' – Details: ⛅ Wetter', 9000);
+          toast('⚠ ' + (a.own ? 'Laut Vorhersage: ' : '') + a.head + ' – Details: ⛅ Wetter', 9000);
         });
       }
     } catch (e) { /* Dienst nicht erreichbar: Warnungen bleiben beim letzten Stand */ }
@@ -116,11 +144,15 @@
   function alertsHtml() {
     const a = data && data.alerts;
     if (!a) return '';
-    if (!a.list.length) return '<div class="wx-ok">✔ Keine amtlichen Wetterwarnungen (DWD)</div>';
-    return a.list.map((w) => {
+    if (!a.list.length) return a.outside
+      ? '<div class="wx-ok">✔ Keine Auffälligkeiten in der Vorhersage (24 h)<br><small>Außerhalb Deutschlands: keine amtlichen Warnungen verfügbar – bitte lokalen Wetterdienst beachten.</small></div>'
+      : '<div class="wx-ok">✔ Keine amtlichen Wetterwarnungen (DWD)</div>';
+    return (a.outside ? '<p class="hint" style="margin:0 0 6px">Hinweise aus der Wettervorhersage – <b>keine amtlichen Warnungen</b> (außerhalb Deutschlands). Lokalen Wetterdienst beachten.</p>' : '')
+      + a.list.map((w) => {
       const s = SEV[w.sev] || SEV.minor;
+      const label = w.own ? 'Hinweis aus der Vorhersage · ' + w.when : `${s.t} · ${fmtT(w.from)} – ${fmtT(w.to)}`;
       return `<details class="wx-alert" style="--c:${s.c}">
-        <summary><b>⚠ ${w.head.replace(/[<>&]/g, '')}</b><small>${s.t} · ${fmtT(w.from)} – ${fmtT(w.to)}</small></summary>
+        <summary><b>⚠ ${w.head.replace(/[<>&]/g, '')}</b><small>${label}</small></summary>
         <p>${w.desc.replace(/[<>&]/g, '').replace(/\n/g, '<br>')}</p>${w.instr ? `<p><i>${w.instr.replace(/[<>&]/g, '')}</i></p>` : ''}
       </details>`;
     }).join('');
