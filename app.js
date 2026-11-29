@@ -274,6 +274,16 @@ function smoothFix(lat, lng, acc, t, speed) {
   return [kf.lat, kf.lng];
 }
 
+// Zoomstufe nach Geschwindigkeit (nur Motorrad/Auto, mit Schwelle gegen ständiges Hin und Her)
+let autoZ = null;
+function autoZoom(v) {
+  if (!window.travel || !travel.cfg.motor || v == null) { autoZ = null; return null; }
+  const kmh = v * 3.6;
+  const want = kmh < 25 ? 17 : kmh < 55 ? 16 : kmh < 85 ? 15 : kmh < 115 ? 14 : 13;
+  if (autoZ == null || Math.abs(want - autoZ) >= 1) autoZ = want;
+  return autoZ;
+}
+
 /* ---------- GPS ---------- */
 function onPosition(pos) {
   const c = pos.coords;
@@ -296,11 +306,18 @@ function onPosition(pos) {
   if (!map.hasLayer(posMarker)) { posMarker.addTo(map); accCircle.addTo(map); map.setView([p[0], p[1]], 15); }
   posMarker.setLatLng([p[0], p[1]]);
   accCircle.setLatLng([p[0], p[1]]).setRadius(c.accuracy);
-  if (follow) map.panTo([p[0], p[1]], { animate: true });
+  if (follow) {
+    // Motorrad/Auto: Zoom nach Tempo – je schneller, desto weiter voraus sichtbar
+    const z = autoZoom(lastFix.speedCalc);
+    if (z && Math.abs(z - map.getZoom()) >= 1) map.setView([p[0], p[1]], z, { animate: true });
+    else map.panTo([p[0], p[1]], { animate: true });
+  }
 
   if (state.running && !state.paused && c.accuracy <= MAX_ACCURACY_M) {
-    // Höchstgeschwindigkeit (unplausible GPS-Sprünge über 150 km/h ignorieren)
-    if (lastFix.speedCalc > (state.maxSpeed || 0) && lastFix.speedCalc < 42) state.maxSpeed = lastFix.speedCalc;
+    // Höchstgeschwindigkeit; unplausible GPS-Sprünge ignorieren
+    // (zu Fuß/Rad über 150 km/h, mit Motorrad/Auto über 320 km/h)
+    const vmax = window.travel ? travel.cfg.maxMs : 42;
+    if (lastFix.speedCalc > (state.maxSpeed || 0) && lastFix.speedCalc < vmax) state.maxSpeed = lastFix.speedCalc;
     const last = state.points[state.points.length - 1];
     if (!last || state.gapNext) {
       // nach Pause: Strecke während der Pause nicht mitzählen; 5. Feld = Beginn eines neuen Abschnitts
@@ -354,6 +371,7 @@ function render() {
   $('btnStart').textContent = state.paused ? '▶ Weiter' : '▶ Start';
   $('btnPause').hidden = !state.running || state.paused;
   $('btnStop').hidden = !state.running;
+  $('btnMode').hidden = state.running;   // während der Tour Platz für Pause/Stopp
 }
 setInterval(render, 1000);
 
@@ -363,7 +381,8 @@ $('btnStart').onclick = () => {
     // Vorherige Tour sichern, falls das noch nicht passiert ist
     if (state.points.length >= 2 && !state.savedId && window.saveTour) saveTour(JSON.parse(JSON.stringify(state)));
     const keepAll = state.allTime;
-    state = { running: true, paused: false, points: [], distance: 0, activeMs: 0, maxSpeed: 0, startedAt: Date.now(), resumedAt: Date.now(), allTime: keepAll };
+    state = { running: true, paused: false, points: [], distance: 0, activeMs: 0, maxSpeed: 0, startedAt: Date.now(), resumedAt: Date.now(), allTime: keepAll,
+      mode: window.travel ? travel.mode : 'walk' };   // Fortbewegungsart der Tour
     trackLine.setLatLngs([]);
     toast('Aufzeichnung gestartet – Display nicht ausschalten, für die Tasche: ☰ → 🌙 Taschenmodus', 6000);
   } else {
@@ -426,7 +445,18 @@ function updateNav() {
     ? fmtDist(r.remaining) + ' entlang Route' + (r.offRoute > 50 ? ' ⚠ ' + fmtDist(r.offRoute) + ' abseits' : '')
     : fmtDist(d);
   $('navDir').textContent = DIRS[Math.round(b / 45) % 8] + ' (' + Math.round(b) + '°)';
-  $('navArrow').style.transform = 'rotate(' + (b - 90) + 'deg)';
+  // Nächster Abbiegehinweis (nur beim Folgen einer berechneten Route)
+  const nx = r && r.next && r.offRoute <= 80 ? r.next : null;
+  $('navTurn').hidden = !nx;
+  $('navLabel').textContent = nx ? 'Nächster Hinweis' : 'Zum Ziel';
+  if (nx) {
+    $('navTurn').textContent = `${fmtDist(nx.dist)}: ${nx.text}` + (nx.then ? `, danach ${nx.then}` : '');
+    $('navArrow').textContent = nx.arrow;
+    $('navArrow').style.transform = 'none';
+  } else {
+    $('navArrow').textContent = '➤';
+    $('navArrow').style.transform = 'rotate(' + (b - 90) + 'deg)';
+  }
   targetLine.setLatLngs([[me[0], me[1]], target]);
   if (d < 20) toast('🎯 Ziel erreicht!');
 }
