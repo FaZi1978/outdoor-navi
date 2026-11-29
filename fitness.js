@@ -100,7 +100,8 @@
   /* ---------- Kachel während der Tour ---------- */
   const tile = el('kcalTile');
   function renderTile() {
-    const show = state.running;
+    // Mit Motorrad/Auto keine Kalorien
+    const show = state.running && !(window.travel && travel.cfg.motor);
     tile.hidden = !show;
     if (!show) return;
     const k = liveKcal();
