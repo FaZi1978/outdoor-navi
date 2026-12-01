@@ -78,16 +78,16 @@
       const data = await buildBackup();
       const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
       const file = new File([blob], fileName(), { type: 'application/json' });
+      let how = 'shared';
       if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: 'Outdoor Navi – Sicherung' });
       } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        how = await saveFile(blob, file.name, 'Outdoor Navi – Sicherung');
+        if (how === 'aborted') { status('Teilen abgebrochen.'); return; }
       }
       try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (e) {}
       status(`✔ Sicherung erstellt: ${data.tours.length} Touren, ${data.photos.length} Fotos, ${(blob.size / 1e6).toFixed(1)} MB`
-        + (share ? '' : ' – liegt im Ordner „Downloads“.'));
+        + (how !== 'downloaded' ? '' : window.isIOS ? ' – liegt in der „Dateien“-App unter „Downloads“.' : ' – liegt im Ordner „Downloads“.'));
     } catch (e) {
       if (e && e.name === 'AbortError') { status('Teilen abgebrochen.'); return; }
       status('Sicherung fehlgeschlagen: ' + (e && e.message ? e.message : e), true);
