@@ -360,7 +360,10 @@ function onPosition(pos) {
   render();
 }
 function onPosError(err) {
-  const msg = { 1: 'Standortzugriff verweigert – bitte in den Browser-Einstellungen erlauben.', 2: 'Position nicht verfügbar.', 3: 'GPS-Zeitüberschreitung.' }[err.code] || err.message;
+  const denied = window.isIOS
+    ? 'Standortzugriff verweigert – iPhone-Einstellungen → Datenschutz → Ortungsdienste → Safari-Websites → „Beim Verwenden“ + „Genauer Standort“.'
+    : 'Standortzugriff verweigert – bitte in den Browser-Einstellungen erlauben.';
+  const msg = { 1: denied, 2: 'Position nicht verfügbar.', 3: 'GPS-Zeitüberschreitung.' }[err.code] || err.message;
   toast(msg);
 }
 if ('geolocation' in navigator) {
@@ -517,11 +520,8 @@ $('btnGpxExport').onclick = () => {
     </trkseg>
   </trk>
 </gpx>`;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
-  a.download = 'tour-' + new Date(state.points[0][3]).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.gpx';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  saveFile(new Blob([gpx], { type: 'application/gpx+xml' }),
+    'tour-' + new Date(state.points[0][3]).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.gpx');
   $('menu').hidden = true;
 };
 
