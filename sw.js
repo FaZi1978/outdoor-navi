@@ -1,11 +1,11 @@
 // Service Worker: macht die App offline nutzbar
 // - App-Dateien + Bibliotheken: sofort aus dem Cache, im Hintergrund aktualisieren
 // - Kartenkacheln: Cache zuerst (auch die per „Offline-Karten“ geladenen), sonst Netz
-const APP_CACHE = 'outdoor-app-v55';
+const APP_CACHE = 'outdoor-app-v56';
 const TILE_CACHE = 'outdoor-tiles-v2';     // muss zu offline.js passen
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const APP_FILES = [
-  './', './index.html', './style.css', './app.js', './mode.js', './wdpa.js', './route.js', './traffic.js', './blitzer.js', './blitzer.json', './photos.js', './legend.js',
+  './', './index.html', './style.css', './app.js', './ios.js', './mode.js', './wdpa.js', './route.js', './traffic.js', './blitzer.js', './blitzer.json', './photos.js', './legend.js',
   './military.js', './offline.js', './pressure.js', './tours.js', './huts.js', './huts.json', './weather.js', './fire.js', './motobans.js', './motobans.json', './pocket.js', './fitness.js', './backup.js', './sos.js', './extras.js', './display.js', './tiles.js', './areas.js', './manifest.json', './icon.svg',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js',
