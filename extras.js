@@ -71,7 +71,9 @@ const extrasFail = (part, e) => { if (window.logAppError) logAppError(part + ': 
   setTimeout(() => {
     if (!hinted && !compassAt && lastFix) {
       hinted = true;
-      toast('🧭 Kein Kompass verfügbar – Blickrichtung erscheint beim Gehen. Tipp: Browser-Einstellungen → Website → Bewegungssensoren erlauben', 8000);
+      toast(window.isIOS
+        ? '🧭 Kein Kompass – Blickrichtung erscheint beim Gehen. Tipp: auf ◎ tippen und „Bewegung & Ausrichtung“ erlauben'
+        : '🧭 Kein Kompass verfügbar – Blickrichtung erscheint beim Gehen. Tipp: Browser-Einstellungen → Website → Bewegungssensoren erlauben', 8000);
     }
   }, 15000);
 
