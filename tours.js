@@ -447,11 +447,7 @@ ${segs.map((s) => `    <trkseg>\n${s}    </trkseg>`).join('\n')}
     download(new Blob([gpx], { type: 'application/gpx+xml' }), fileBase(t) + '.gpx');
   }
   const fileBase = (t) => 'tour-' + new Date(t.start).toISOString().slice(0, 10) + '-' + fmtKm(t.stats.distance, 1).replace(',', '_') + 'km';
-  function download(blob, name) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
+  function download(blob, name) { saveFile(blob, name); }
   async function shareImage(t) {
     if (!t.image) return toast('Für diese Tour gibt es kein Bild.');
     const file = new File([t.image], fileBase(t) + '.jpg', { type: 'image/jpeg' });
