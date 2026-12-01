@@ -92,7 +92,7 @@ button:active { filter: brightness(.9); }
 .pl-head { display: flex; align-items: center; gap: 8px; }
 .pl-head b { flex: 1; font-size: 16px; }
 select, input[type=search] {
-  font: inherit; font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid #c6cfc8;
+  font: inherit; font-size: 16px;   /* unter 16 px zoomt Safari beim Antippen ins Feld */ padding: 9px 10px; border-radius: 10px; border: 1px solid #c6cfc8;
   background: #fff; color: #1d241f;
 }
 .pl-search { position: relative; }
@@ -627,4 +627,28 @@ body.big #sos, body.big #backup, body.big #legend { bottom: calc(100px + env(saf
   display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px;
   margin-right: 5px; border: 2px solid currentColor;
   background: repeating-linear-gradient(0deg, currentColor 0 1px, transparent 1px 4px);
+}
+
+/* ===== iPhone / iPad (Klasse "ios" setzt ios.js) ===== */
+html.ios { -webkit-text-size-adjust: 100%; }
+html.ios body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+/* Kein Lupen-/Kopiermenü beim langen Drücken auf Karte und Knöpfe (lange drücken = Ziel setzen) */
+html.ios #map, html.ios button, html.ios #controls, html.ios #stats { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+html.ios input, html.ios textarea { -webkit-user-select: text; user-select: text; }
+/* Querformat: Notch/Dynamic Island links bzw. rechts freilassen */
+html.ios #stats, html.ios #controls, html.ios #navBox, html.ios #planner {
+  left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
+}
+/* Hinweis „Zum Home-Bildschirm“ (nur im Safari-Tab) */
+#iosInstall {
+  position: fixed; z-index: 1200; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom));
+  max-width: 420px; margin: 0 auto; padding: 12px 14px; border-radius: 14px;
+  background: var(--bg); color: var(--ink); box-shadow: var(--shadow); backdrop-filter: blur(6px);
+  font-size: 14px; line-height: 1.4;
+}
+#iosInstall p { margin: 6px 0 10px; }
+#iosInstall button { width: 100%; }
+#iosInstall .ios-share {
+  display: inline-block; min-width: 22px; padding: 0 4px; border-radius: 5px; text-align: center;
+  background: #1f6feb; color: #fff; font-weight: 700;
 }
