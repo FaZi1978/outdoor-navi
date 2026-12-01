@@ -438,11 +438,7 @@
     </trkseg>
   </trk>
 </gpx>`;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
-    a.download = 'route-' + new Date().toISOString().slice(0, 10) + '.gpx';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    saveFile(new Blob([gpx], { type: 'application/gpx+xml' }), 'route-' + new Date().toISOString().slice(0, 10) + '.gpx');
   };
 
   /* ---------- Start ---------- */
