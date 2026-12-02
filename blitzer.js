@@ -122,9 +122,12 @@
       warned.set(c[4], Date.now());
       const sp = speedOf(c);
       const m = Math.round(dist / 50) * 50;
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      // iPhone: „Vibration“ ist dort ein Piepton (ios.js) – nicht doppelt mit dem Warnton
+      if (navigator.vibrate && !window.isIOS) navigator.vibrate([200, 100, 200]);
       toast(`📸 Blitzer in ${m} m` + (sp ? ` – Tempo ${sp}` : ''), 6000);
-      say(`Blitzer in ${m} Metern` + (sp ? `, Tempo ${sp}.` : '.'));
+      // erst Warnton, danach Ansage – funktioniert mit und ohne geplante Route
+      const ms = window.beep ? beep() : 0;
+      setTimeout(() => say(`Blitzer in ${m} Metern` + (sp ? `, Tempo ${sp}.` : '.')), ms + 150);
     });
   }, 1000);
 
