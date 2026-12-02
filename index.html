@@ -125,7 +125,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 56 · Release 1.1 (iPhone)</p>
+    <p class="hint" id="appVersion">Version 57</p>
     <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
@@ -328,6 +328,8 @@
   <div id="toast" hidden></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Karte drehbar (Fahrtrichtung oben) -->
+  <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"></script>
   <script src="app.js"></script>
   <script src="ios.js"></script>
   <script src="mode.js"></script>
@@ -350,6 +352,7 @@
   <script src="sos.js"></script>
   <script src="extras.js"></script>
   <script src="display.js"></script>
+  <script src="rotate.js"></script>
   <script src="tiles.js"></script>
   <script src="areas.js"></script>
   <script src="offline.js"></script>
