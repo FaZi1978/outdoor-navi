@@ -6,7 +6,10 @@ const MIN_STEP_M = 4;        // kleinere Bewegungen = GPS-Rauschen
 const STORE_KEY = 'outdoorNavi.v1';
 
 /* ---------- Karte (OpenTopoMap) ---------- */
-const map = L.map('map', { zoomControl: true }).setView([51.1657, 10.4515], 6);
+// rotate: Karte kann in Fahrtrichtung gedreht werden (leaflet-rotate, gesteuert in rotate.js);
+// Drehen mit zwei Fingern aus, damit die Karte nicht versehentlich schief steht
+const map = L.map('map', { zoomControl: true, rotate: true, touchRotate: false, rotateControl: false, bearing: 0 })
+  .setView([51.1657, 10.4515], 6);
 // Flüssiges Wischen: Kacheln schon während der Bewegung laden (Leaflet wartet auf Handys sonst,
 // bis die Bewegung ganz vorbei ist → weiße Flächen) und ringsum mehr Reserve vorhalten.
 const SMOOTH = { updateWhenIdle: false, keepBuffer: 4 };
@@ -332,8 +335,10 @@ function onPosition(pos) {
   if (follow) {
     // Motorrad/Auto: Zoom nach Tempo – je schneller, desto weiter voraus sichtbar
     const z = autoZoom(lastFix.speedCalc);
-    if (z && Math.abs(z - map.getZoom()) >= 1) map.setView([p[0], p[1]], z, { animate: true });
-    else map.panTo([p[0], p[1]], { animate: true });
+    // bei „Fahrtrichtung oben“ liegt die Kartenmitte etwas vor dem Standort (rotate.js)
+    const ctr = window.followCenter ? followCenter(p) : [p[0], p[1]];
+    if (z && Math.abs(z - map.getZoom()) >= 1) map.setView(ctr, z, { animate: true });
+    else map.panTo(ctr, { animate: true });
   }
 
   if (state.running && !state.paused && c.accuracy <= MAX_ACCURACY_M) {
@@ -482,7 +487,8 @@ function updateNav() {
     $('navArrow').style.transform = 'none';
   } else {
     $('navArrow').textContent = '➤';
-    $('navArrow').style.transform = 'rotate(' + (b - 90) + 'deg)';
+    // Pfeil zum Ziel bezogen auf den Bildschirm (Karte kann gedreht sein)
+    $('navArrow').style.transform = 'rotate(' + (b - 90 + (map.getBearing ? map.getBearing() : 0)) + 'deg)';
   }
   targetLine.setLatLngs([[me[0], me[1]], target]);
   if (d < 20) toast('🎯 Ziel erreicht!');
@@ -543,6 +549,40 @@ $('btnRouteClear').onclick = () => { if (routeLayer) { map.removeLayer(routeLaye
 $('btnResetAll').onclick = () => {
   if (!confirm('Summe aller Touren auf 0 setzen?')) return;
   state.allTime = state.distance; save(); render(); $('menu').hidden = true;
+};
+
+/* ---------- Ton & Sprache freischalten ----------
+   Handy-Browser erlauben Ton und Sprachausgabe erst nach einer Berührung.
+   Beim ersten Tipp irgendwo in der App wird beides freigeschaltet – danach funktionieren
+   Warnungen (Blitzer, Stau, Gebiete …) auch ohne „Route folgen“. */
+let audioCtx = null;
+function unlockAudio() {
+  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) {}
+}
+['pointerdown', 'touchstart', 'keydown'].forEach((t) => document.addEventListener(t, unlockAudio, { once: true, capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); });
+// Warnton: Folge von [Frequenz Hz, Dauer s]; Frequenz 0 = Pause
+window.beep = function (pattern) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    let t = audioCtx.currentTime + 0.02;
+    (pattern || [[988, 0.14], [0, 0.07], [988, 0.14], [0, 0.07], [1319, 0.22]]).forEach(([f, d]) => {
+      if (f) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + d + 0.02);
+      }
+      t += d;
+    });
+    return (t - audioCtx.currentTime) * 1000;   // Dauer in ms
+  } catch (e) { return 0; }
 };
 
 /* ---------- Toast ---------- */
