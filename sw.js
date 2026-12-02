@@ -1,17 +1,18 @@
 // Service Worker: macht die App offline nutzbar
 // - App-Dateien + Bibliotheken: sofort aus dem Cache, im Hintergrund aktualisieren
 // - Kartenkacheln: Cache zuerst (auch die per „Offline-Karten“ geladenen), sonst Netz
-const APP_CACHE = 'outdoor-app-v56';
+const APP_CACHE = 'outdoor-app-v57';
 const TILE_CACHE = 'outdoor-tiles-v2';     // muss zu offline.js passen
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const APP_FILES = [
   './', './index.html', './style.css', './app.js', './ios.js', './mode.js', './wdpa.js', './route.js', './traffic.js', './blitzer.js', './blitzer.json', './photos.js', './legend.js',
-  './military.js', './offline.js', './pressure.js', './tours.js', './huts.js', './huts.json', './weather.js', './fire.js', './motobans.js', './motobans.json', './pocket.js', './fitness.js', './backup.js', './sos.js', './extras.js', './display.js', './tiles.js', './areas.js', './manifest.json', './icon.svg',
+  './military.js', './offline.js', './pressure.js', './tours.js', './huts.js', './huts.json', './weather.js', './fire.js', './motobans.js', './motobans.json', './pocket.js', './fitness.js', './backup.js', './sos.js', './extras.js', './display.js', './rotate.js', './tiles.js', './areas.js', './manifest.json', './icon.svg',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js',
   LEAFLET + 'images/marker-icon.png', LEAFLET + 'images/marker-icon-2x.png', LEAFLET + 'images/marker-shadow.png',
   LEAFLET + 'images/layers.png', LEAFLET + 'images/layers-2x.png',
   'https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js',
+  'https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate.js',
   'https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js'
 ];
 
