@@ -95,7 +95,8 @@ const extrasFail = (part, e) => { if (window.logAppError) logAppError(part + ': 
     let d = ((h - shown + 540) % 360) - 180;
     shown = (shown + d * 0.35 + 360) % 360;
     cone.style.display = 'block';
-    cone.style.transform = `rotate(${shown}deg)`;
+    // Bildschirmwinkel = Himmelsrichtung + Kartendrehung (Karte kann in Fahrtrichtung gedreht sein)
+    cone.style.transform = `rotate(${shown + (map.getBearing ? map.getBearing() : 0)}deg)`;
   }
   setInterval(() => { try { drawHeading(); } catch (e) { /* einzelne Ausfälle ignorieren */ } }, 120);
 } catch (e) { extrasFail('Blickrichtung', e); } })();
