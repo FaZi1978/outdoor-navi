@@ -21,6 +21,7 @@
   let announced = new Map();   // Hinweis-Index -> bereits angesagte Stufe
   let progressIdx = null;      // zuletzt erreichter Routenpunkt
   let arrivedSaid = false;
+  let planHours = 0;           // geschätzte Dauer der ganzen Route (h)
 
   const routeLine = L.polyline([], { color: ROUTE_COLOR, weight: 6, opacity: 0.85, interactive: false }).addTo(map);
   const routeCasing = L.polyline([], { color: '#fff', weight: 10, opacity: 0.7, interactive: false });
@@ -163,6 +164,7 @@
         + 'Wegpunkte verschieben oder antippen zum Entfernen. Tipp auf die Karte fügt weitere hinzu.';
     } catch (e) {
       if (e.name === 'AbortError') return;
+      if (roundTrip) { setTimeout(roundDone, 0); return; }   // Rundtour-Versuch ohne Weg → besten Vorschlag nehmen
       el('plHint').textContent = navigator.onLine
         ? 'Keine Route gefunden: ' + e.message
         : '📴 Offline: Neue Routen brauchen Internet. Gespeicherte Routen bleiben nutzbar.';
@@ -180,7 +182,8 @@
     routeLine.setLatLngs(ll); routeCasing.setLatLngs(ll);
 
     if (!coords.length) {
-      el('plStats').hidden = true; el('plProfileChart').hidden = true;
+      planHours = 0;
+      el('plStats').hidden = true; el('plProfileChart').hidden = true; el('plSun').hidden = true;
       if (waypoints.length < 2) el('plHint').textContent = waypoints.length ? 'Noch mindestens einen weiteren Punkt setzen.' : 'Tippe auf die Karte, um Wegpunkte zu setzen. Punkte lassen sich verschieben, ein Tipp auf einen Punkt entfernt ihn.';
       return;
     }
@@ -194,7 +197,10 @@
     });
     const dist = routeCum[routeCum.length - 1];
     let hours;
-    if (el('plProfile').value === 'hiking-mountain') {
+    if (el('plProfile').value === 'hiking-mountain' && window.travel && travel.mode === 'run') {
+      // Joggen: ca. 9 km/h, bergauf ca. 700 Hm/h zusätzlich
+      hours = dist / 1000 / 9 + up / 700;
+    } else if (el('plProfile').value === 'hiking-mountain') {
       // Wanderzeit nach DIN 33466: 4 km/h, 300 Hm/h bergauf, 500 Hm/h bergab
       const tH = dist / 1000 / 4, tV = up / 300 + down / 500;
       hours = Math.max(tH, tV) + Math.min(tH, tV) / 2;
@@ -206,6 +212,8 @@
     el('plDown').textContent = Math.round(down) + ' m';
     el('plTime').textContent = Math.floor(hours) + ':' + String(Math.round((hours % 1) * 60)).padStart(2, '0') + ' h';
     el('plStats').hidden = false;
+    planHours = hours;
+    renderArrival();
     drawProfile();
     if (following) updateNav();
     window.dispatchEvent(new CustomEvent('routechanged'));   // z. B. für Motorrad-Sperrungen (motobans.js)
@@ -501,14 +509,19 @@
     if (!show) return;
     ul.innerHTML = list.length ? list.map((r) => `<li data-id="${r.id}">
         <div class="ps-txt" title="Auf der Karte zeigen"><b>${PROFILE_ICON[r.profile] || '🧭'} ${esc(r.name)}</b>
-          <small>${fmtDist(r.dist)} · ↗ ${r.up} m · ${r.source === 'tour' ? 'aus Tour' : 'geplant'} am ${new Date(r.created).toLocaleDateString('de-DE')}</small></div>
+          <small>${fmtDist(r.dist)} · ↗ ${r.up} m · ${{ tour: 'aus Tour', gpx: 'GPX' }[r.source] || 'geplant'} am ${new Date(r.created).toLocaleDateString('de-DE')}</small></div>
         <button class="primary ps-go" title="Route folgen">▶</button>
+        <button class="ps-off" title="Offline-Karte entlang dieser Route laden">⬇</button>
         <button class="ps-del" title="Route löschen">🗑</button></li>`).join('')
       : '<li><small>Noch keine Routen gespeichert. Route planen und „💾 Route speichern“ tippen.</small></li>';
     ul.querySelectorAll('li[data-id]').forEach((li) => {
       const r = list.find((x) => x.id === li.dataset.id);
       li.querySelector('.ps-txt').onclick = () => loadRoute(r, false);
       li.querySelector('.ps-go').onclick = () => loadRoute(r, true);
+      li.querySelector('.ps-off').onclick = () => {
+        // Route laden, dann das Offline-Fenster mit „Korridor entlang der Route“ öffnen
+        if (loadRoute(r, false) !== false && window.openOfflineFor) openOfflineFor('route');
+      };
       li.querySelector('.ps-del').onclick = async () => {
         if (!confirm(`Route „${r.name}“ löschen?`)) return;
         await dbDo('readwrite', (s) => s.delete(r.id));
@@ -519,7 +532,7 @@
 
   // Route übernehmen: Strecke und Hinweise wie gespeichert (kein neuer Abruf bei BRouter)
   function loadRoute(r, go) {
-    if (following && !confirm('Die aktuelle Navigation durch diese Route ersetzen?')) return;
+    if (following && !confirm('Die aktuelle Navigation durch diese Route ersetzen?')) return false;
     stopFollowing();
     if (reqCtl) reqCtl.abort();
     el('plProfile').value = r.profile;
@@ -556,34 +569,182 @@
     return hints;
   }
 
-  // Aufgezeichnete Tour als Route verwenden (tours.js): points = [lat, lng, höhe, zeit, neuerAbschnitt]
-  window.useTrackAsRoute = function (points, opts) {
+  // Strecke (Tour oder GPX) als Route: points = [lat, lng, höhe, …]
+  function buildTrackRoute(points, opts) {
     opts = opts || {};
+    const src = opts.reverse ? points.slice().reverse() : points;
     const coords = [];
-    points.forEach((p) => {
-      const c = [+(+p[0]).toFixed(6), +(+p[1]).toFixed(6), p[2] != null ? Math.round(p[2] * 10) / 10 : null];
+    src.forEach((p) => {
+      const c = [+(+p[0]).toFixed(6), +(+p[1]).toFixed(6), p[2] != null && isFinite(p[2]) ? Math.round(p[2] * 10) / 10 : null];
       if (!coords.length || haversine(coords[coords.length - 1], c) >= 8) coords.push(c);
     });
-    const lastP = points[points.length - 1];
-    if (haversine(coords[coords.length - 1], lastP) > 0.5) coords.push([+(+lastP[0]).toFixed(6), +(+lastP[1]).toFixed(6), lastP[2]]);
-    if (coords.length < 2) { toast('Die Tour ist zu kurz für eine Route.'); return; }
+    const lastP = src[src.length - 1];
+    if (lastP && coords.length && haversine(coords[coords.length - 1], lastP) > 0.5) coords.push([+(+lastP[0]).toFixed(6), +(+lastP[1]).toFixed(6), lastP[2] != null ? lastP[2] : null]);
+    if (coords.length < 2) return null;
     const wp = (c) => ({ lat: c[0], lng: c[1] });
     const s = coords[0], e = coords[coords.length - 1];
     // Rundtour: zusätzlich den entferntesten Punkt als Wegpunkt, sonst lägen A und B aufeinander
     let far = null;
     if (haversine(s, e) < 200) far = coords.reduce((b, c) => (haversine(s, c) > haversine(s, b) ? c : b), s);
     const mode = opts.mode && window.travel && travel.modes[opts.mode] ? opts.mode : null;
-    const r = {
-      name: opts.name || 'Tour', source: 'tour',
+    let dist = 0;
+    for (let i = 1; i < coords.length; i++) dist += haversine(coords[i - 1], coords[i]);
+    return {
+      name: opts.name || 'Tour', source: opts.source || 'tour', mode,
       profile: mode ? travel.modes[mode].profile : el('plProfile').value,
       wp: far ? [wp(s), wp(far), wp(e)] : [wp(s), wp(e)], nogos: [],
-      coords, props: { 'total-time': opts.seconds || null, hints: trackHints(coords) }
+      coords, props: { 'total-time': opts.seconds || null, hints: trackHints(coords) },
+      dist, up: climb(coords)
     };
-    if (following) { if (!confirm('Die aktuelle Navigation durch diese Route ersetzen?')) return; stopFollowing(); }
-    if (mode && travel.mode !== mode && !state.running) travel.set(mode);   // passende Fortbewegungsart (Ansagen, Kalorien)
+  }
+  function takeOver(r, go) {
+    if (following) { if (!confirm('Die aktuelle Navigation durch diese Route ersetzen?')) return false; stopFollowing(); }
+    if (r.mode && travel.mode !== r.mode && !state.running) travel.set(r.mode);   // passende Fortbewegungsart (Ansagen, Kalorien)
     setOpen(true);
-    loadRoute(r, !!opts.go);
+    loadRoute(r, !!go);
+    return true;
+  }
+
+  // Aufgezeichnete Tour als Route verwenden (tours.js); opts.reverse = Rückweg (Gegenrichtung)
+  window.useTrackAsRoute = function (points, opts) {
+    const r = buildTrackRoute(points, opts);
+    if (!r) { toast('Die Tour ist zu kurz für eine Route.'); return; }
+    if (opts && opts.reverse) r.name = '↩ ' + r.name;
+    takeOver(r, opts && opts.go);
   };
+
+  // GPX-Datei (Menü „GPX-Route laden“): als gespeicherte Route ablegen und im Planer zeigen
+  window.importGpxRoute = async function (points, name) {
+    const r = buildTrackRoute(points, { name, source: 'gpx' });
+    if (!r) { toast('Die GPX-Datei enthält zu wenige Punkte.'); return; }
+    r.id = 'route-' + Date.now(); r.created = Date.now();
+    delete r.mode;
+    try { await dbDo('readwrite', (s) => s.put(r)); } catch (e) { toast('GPX-Route konnte nicht gespeichert werden'); }
+    if (takeOver(r, false)) { renderSaved(true); toast(`📂 „${r.name}“ gespeichert – ▶ Route folgen startet die Navigation`, 5000); }
+  };
+
+  /* ---------- Route umkehren (Rückweg) ---------- */
+  el('plReverse').onclick = () => {
+    if (waypoints.length < 2) return toast('Erst eine Route planen.');
+    waypoints.reverse();
+    nogos = [];
+    const src = savedRoute && savedRoute.source;
+    if (routeCoords.length > 1 && (src === 'tour' || src === 'gpx' || !navigator.onLine)) {
+      // Strecke genau zurück; Abbiegehinweise neu aus dem Verlauf
+      const rc = routeCoords.slice().reverse();
+      savedRoute = { sig: signature(), coords: rc, props: { 'total-time': savedRoute ? savedRoute.props && savedRoute.props['total-time'] : null, hints: trackHints(rc) }, source: src || 'plan' };
+    } else savedRoute = null;   // geplante Route: neu berechnen (Einbahnstraßen, Abbiegehinweise)
+    drawMarkers(); savePlan(); calcRoute();
+    if (following) { const l = waypoints[waypoints.length - 1]; setTarget(L.latLng(l.lat, l.lng)); announced = new Map(); progressIdx = null; }
+    toast('⇄ Route umgekehrt');
+  };
+
+  /* ---------- Rundtour-Vorschlag ---------- */
+  // Drei Wegpunkte auf einem Kreis durch den Startpunkt, zufällige Richtung; BRouter verbindet sie.
+  const RT_KEY = 'outdoorNavi.roundtrip';
+  el('plRound').onclick = () => {
+    const def = { walk: 10, run: 8, bike: 30, moto: 120, car: 100 }[window.travel ? travel.mode : 'walk'] || 10;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(RT_KEY)); } catch (e) {}
+    const v = prompt('Rundtour – gewünschte Länge in km:', last && last.mode === travel.mode ? last.km : def);
+    if (v == null) return;
+    const km = parseFloat(String(v).replace(',', '.'));
+    if (!(km >= 1 && km <= 400)) return toast('Bitte eine Länge zwischen 1 und 400 km angeben.');
+    try { localStorage.setItem(RT_KEY, JSON.stringify({ km, mode: travel.mode })); } catch (e) {}
+    const start = lastFix ? [lastFix.p[0], lastFix.p[1]]
+      : waypoints.length ? [waypoints[0].lat, waypoints[0].lng] : [map.getCenter().lat, map.getCenter().lng];
+    // Wege sind kurviger als der Kreis → Radius etwas kleiner ansetzen; nach der Berechnung wird nachgeregelt
+    const r = km * 1000 / (2 * Math.PI) / (travel.cfg.motor ? 1.25 : 1.3);
+    if (following) stopFollowing();
+    nogos = [];
+    roundTrip = { km, start, dir: Math.random() * 360, r, tries: 0 };
+    placeRoundTrip();
+    follow = false;
+    toast(`⟳ Rundtour ca. ${km} km wird geplant – nochmal tippen für einen anderen Vorschlag`, 4000);
+  };
+  let roundTrip = null;
+  function placeRoundTrip() {
+    const { start, dir, r } = roundTrip;
+    const move = (p, d, b) => {
+      const rb = b * Math.PI / 180;
+      return [p[0] + d * Math.cos(rb) / 111320, p[1] + d * Math.sin(rb) / (111320 * Math.cos(p[0] * Math.PI / 180))];
+    };
+    const ctr = move(start, r, dir);
+    const back = (dir + 180) % 360;                      // Richtung Mitte → Start
+    const pts = [90, 180, 270].map((a) => move(ctr, r, (back + a) % 360));
+    const wp = (p) => ({ lat: +p[0].toFixed(6), lng: +p[1].toFixed(6) });
+    waypoints = [wp(start), ...pts.map(wp), wp(start)];
+    roundTrip.sig = waypoints.map((w) => w.lat + ',' + w.lng).join(';');
+    changed();
+    map.fitBounds(L.latLngBounds([start, ...pts]).pad(0.15), { paddingTopLeft: [10, 120], paddingBottomRight: [10, 200] });
+  }
+  // Nach der Berechnung: Länge weicht > 20 % ab → Kreis anpassen (höchstens 3×)
+  window.addEventListener('routechanged', () => {
+    if (!roundTrip || routeCoords.length < 2) return;
+    if (waypoints.map((w) => w.lat + ',' + w.lng).join(';') !== roundTrip.sig) { roundTrip = null; return; }   // Nutzer hat geändert
+    const dist = routeCum[routeCum.length - 1] / 1000, ratio = roundTrip.km / dist, err = Math.abs(ratio - 1);
+    if (!roundTrip.best || err < roundTrip.best.err) roundTrip.best = { err, wp: waypoints.slice(), dist };
+    if (err <= 0.2 || roundTrip.tries >= 3) { roundDone(); return; }
+    roundTrip.tries++;
+    roundTrip.r *= Math.max(0.6, Math.min(1.6, ratio));   // behutsam nachregeln
+    setTimeout(placeRoundTrip, 300);
+  });
+  // Fertig (oder BRouter findet keinen Weg): besten bisherigen Vorschlag behalten
+  function roundDone() {
+    const rt = roundTrip; roundTrip = null;
+    if (!rt) return;
+    const b = rt.best;
+    if (!b) { toast('⟳ Hier ließ sich keine Rundtour planen – nochmal tippen für eine andere Richtung', 5000); return; }
+    const cur = waypoints.map((w) => w.lat + ',' + w.lng).join(';'), bs = b.wp.map((w) => w.lat + ',' + w.lng).join(';');
+    if (cur !== bs || routeCoords.length < 2) { waypoints = b.wp.slice(); changed(); }
+    toast(`⟳ Rundtour: ${fmtDist(b.dist * 1000)} (gewünscht ${rt.km} km)`, 4000);
+  }
+
+  /* ---------- Ankunft und Sonnenuntergang ---------- */
+  const hm = (d) => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  function sunInfo(arrive, p) {
+    if (!window.sunTimes) return null;
+    const now = new Date(), t = sunTimes(now, p[0], p[1]);
+    if (!t) return null;
+    return { set: t.set, late: now < t.set && arrive > t.set ? Math.round((arrive - t.set) / 60000) : 0, dark: now >= t.set };
+  }
+  function renderArrival() {
+    const box = el('plSun');
+    if (routeCoords.length < 2 || !planHours) { box.hidden = true; return; }
+    const arrive = new Date(Date.now() + planHours * 3600000);
+    const s = sunInfo(arrive, routeCoords[0]);
+    const motor = window.travel && travel.cfg.motor;
+    box.hidden = false;
+    box.classList.toggle('warn', !!(s && s.late && !motor));
+    box.textContent = `Bei Start jetzt: Ankunft ca. ${hm(arrive)} Uhr`
+      + (!s ? '' : s.dark ? ' · Sonne bereits untergegangen'
+        : s.late ? ` · ⚠ ${s.late} Min. nach Sonnenuntergang (${hm(s.set)})` : ` · Sonnenuntergang ${hm(s.set)}`);
+  }
+  // Unterwegs (Route folgen, zu Fuß/Rad): einmal warnen, wenn das Ziel erst nach Sonnenuntergang erreicht wird
+  let sunWarned = null;
+  setInterval(() => {
+    if (!following || routeCoords.length < 2 || !planHours || !lastFix || (window.travel && travel.cfg.motor)) return;
+    const total = routeCum[routeCum.length - 1];
+    const idx = progressIdx != null ? progressIdx : nearestIdx(lastFix.p)[0];
+    const frac = Math.max(0, (total - routeCum[idx]) / total);
+    let hours = planHours * frac;
+    // eigenes Tempo dieser Tour berücksichtigen (ab 1 km), Rest bleibt nach Plan
+    if (state.running && state.distance > 1000 && state.activeMs > 0) {
+      const own = (state.distance / 1000) / (activeMs() / 3600000);
+      const plan = total / 1000 / planHours;
+      if (own > 0.5) hours *= Math.min(2, Math.max(0.5, plan / own));
+    }
+    const arrive = new Date(Date.now() + hours * 3600000);
+    const s = sunInfo(arrive, lastFix.p);
+    const key = routeCoords.length + ':' + total;
+    if (!s || s.late < 10 || sunWarned === key) return;
+    sunWarned = key;
+    const msg = `Achtung: Du erreichst das Ziel voraussichtlich ${s.late} Minuten nach Sonnenuntergang.`;
+    toast('🌇 ' + msg + ` (Ankunft ca. ${hm(arrive)}, Sonnenuntergang ${hm(s.set)})`, 9000);
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    const ms = window.beep ? beep([[660, 0.2], [0, 0.1], [523, 0.3]]) : 0;
+    setTimeout(() => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(msg); u.lang = 'de-DE'; speechSynthesis.speak(u); } catch (e) {} }, ms + 150);
+  }, 60000);
 
   /* ---------- Start ---------- */
   loadPlan();
