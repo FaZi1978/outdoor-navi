@@ -160,7 +160,10 @@
       stats.mode = s.mode || 'walk';
       const motor = stats.mode === 'moto' || stats.mode === 'car';
       const fp = window.fitness && fitness.profile();
-      if (fp && !motor) { stats.kcal = Math.round(fitness.calcKcal(points) || 0); stats.activity = fp.activity; }
+      if (fp && !motor) {
+        stats.activity = fitness.actFor(stats.mode) || fp.activity;
+        stats.kcal = Math.round(fitness.calcKcal(points, { activity: stats.activity }) || 0);
+      }
       let image = null, imageComplete = false;
       try { const r = await makeTourImage(points); image = r.blob; imageComplete = r.complete; } catch (e) { console.error('Tourbild', e); }
       const d = new Date(start);
@@ -178,8 +181,10 @@
   };
 
   /* ---------- Fortbewegungsart einer Tour ---------- */
-  const MODE_ICON = { walk: '🥾', bike: '🚲', moto: '🏍', car: '🚗' };
-  const modeIcon = (t) => MODE_ICON[(t.stats && t.stats.mode) || 'walk'];
+  const MODE_ICON = { walk: '🥾', run: '🏃', bike: '🚲', moto: '🏍', car: '🚗' };
+  const MODE_NAME = { walk: 'Wandern', run: 'Joggen', bike: 'Fahrrad', moto: 'Motorrad', car: 'Auto' };
+  const modeOf = (t) => (t.stats && MODE_ICON[t.stats.mode] ? t.stats.mode : 'walk');   // alte Touren = Wandern
+  const modeIcon = (t) => MODE_ICON[modeOf(t)];
   const isMotor = (t) => t.stats && (t.stats.mode === 'moto' || t.stats.mode === 'car');
 
   /* ---------- Formatierung ---------- */
@@ -207,10 +212,16 @@
     let allPhotos = [];
     try { allPhotos = await photoStore.all(); } catch (e) {}
     const photoCount = (t) => allPhotos.filter((p) => belongs(p, t)).length;
-    const total = tours.reduce((s, t) => s + t.stats.distance, 0);
+    // Kilometer je Kategorie getrennt (nicht zusammengezählt)
+    const cats = Object.keys(MODE_ICON).map((m) => {
+      const list = tours.filter((t) => modeOf(t) === m);
+      return { m, n: list.length, km: list.reduce((s, t) => s + t.stats.distance, 0) };
+    }).filter((c) => c.n);
     el('toursBody').innerHTML = `
-      <p class="t-sum">${tours.length} Tour${tours.length === 1 ? '' : 'en'} · zusammen ${fmtKm(total, 1)} km</p>
-      ${tours.length ? '<button id="tStatsBtn" class="t-statsbtn">📊 Wochen- und Monatsstatistik</button>' : ''}
+      <p class="t-sum">${tours.length} Tour${tours.length === 1 ? '' : 'en'}</p>
+      ${cats.length ? `<div class="t-cats">${cats.map((c) => `<button data-cat="${c.m}" title="Statistik ${MODE_NAME[c.m]}">
+        <span>${MODE_ICON[c.m]} ${MODE_NAME[c.m]}</span><b>${fmtKm(c.km, 1)} km</b><small>${c.n} Tour${c.n === 1 ? '' : 'en'}</small></button>`).join('')}</div>` : ''}
+      ${tours.length ? '<button id="tStatsBtn" class="t-statsbtn">📊 Wochen- und Monatsbilanz je Kategorie</button>' : ''}
       ${tours.length ? '' : '<p class="hint">Noch keine Touren gespeichert. Starte eine Aufzeichnung mit ▶ Start – beim Beenden (■ Stopp) wird die Tour hier abgelegt.</p>'}
       <ul class="t-list">${tours.map((t) => `
         <li data-id="${t.id}">
@@ -234,7 +245,8 @@
         renderList();
       };
     });
-    if (el('tStatsBtn')) el('tStatsBtn').onclick = () => renderStats(tours, 'week');
+    if (el('tStatsBtn')) el('tStatsBtn').onclick = () => renderStats(tours, 'week', cats.length ? cats[0].m : 'walk');
+    el('toursBody').querySelectorAll('.t-cats button').forEach((b) => { b.onclick = () => renderStats(tours, 'week', b.dataset.cat); });
     el('toursTitle').textContent = 'Meine Touren';
     el('toursBack').hidden = true;
     // Unvollständige Tourbilder nacheinander im Hintergrund nachbessern
@@ -248,7 +260,7 @@
 
   /* ---------- Statistik: Wochen / Monate ---------- */
   const kcalOf = (t) => isMotor(t) ? 0 : t.stats.kcal != null ? t.stats.kcal
-    : (window.fitness && fitness.profile() ? Math.round(fitness.calcKcal(t.points) || 0) : 0);
+    : (window.fitness && fitness.profile() ? Math.round(fitness.calcKcal(t.points, { activity: fitness.actFor(modeOf(t)) }) || 0) : 0);
   function periodKey(ts, mode) {
     const d = new Date(ts);
     if (mode === 'month') return { key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'),
@@ -261,8 +273,11 @@
     const kw = 1 + Math.round(((th - w1) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7);
     return { key: m.toISOString().slice(0, 10), label: 'KW ' + kw, start: m };
   }
-  function renderStats(tours, mode) {
+  function renderStats(allList, mode, cat) {
     freeUrls();
+    cat = MODE_ICON[cat] ? cat : 'walk';
+    const tours = allList.filter((t) => modeOf(t) === cat);   // jede Kategorie getrennt
+    const motorCat = cat === 'moto' || cat === 'car';
     const N = 12;
     // die letzten 12 Wochen bzw. Monate (auch leere) anlegen
     const now = new Date(), periods = [];
@@ -286,6 +301,8 @@
     const f0 = (v) => Math.round(v).toLocaleString('de-DE');
     const BW = 100 / N;
     el('toursBody').innerHTML = `
+      <div class="st-cats">${Object.keys(MODE_ICON).map((m) => `<button data-cat="${m}" class="${m === cat ? 'primary' : ''}" title="${MODE_NAME[m]}">${MODE_ICON[m]}<small>${MODE_NAME[m]}</small></button>`).join('')}</div>
+      <h4 class="st-head">${MODE_ICON[cat]} ${MODE_NAME[cat]}</h4>
       <div class="st-tabs">
         <button data-m="week" class="${mode === 'week' ? 'primary' : ''}">Wochen</button>
         <button data-m="month" class="${mode === 'month' ? 'primary' : ''}">Monate</button>
@@ -300,14 +317,15 @@
         <div><span>Strecke</span><b>${f1(sum.km)} km</b></div>
         <div><span>Aufstieg</span><b>↗ ${f0(sum.up)} m</b></div>
         <div><span>In Bewegung</span><b>${dur(sum.ms)}</b></div>
-        <div class="t-kcal"><span>Kalorien (Schätzung)</span><b>🔥 ≈ ${f0(sum.kcal)} kcal</b></div>
+        ${motorCat ? '' : `<div class="t-kcal"><span>Kalorien (Schätzung)</span><b>🔥 ≈ ${f0(sum.kcal)} kcal</b></div>`}
       </div>
       <h4>${mode === 'week' ? 'Wochen' : 'Monate'} im Einzelnen</h4>
-      <table class="st-table"><tr><th></th><th>Touren</th><th>km</th><th>↗ m</th><th>kcal</th></tr>
-        ${periods.slice().reverse().filter((p) => p.n).map((p) => `<tr><td>${p.label}</td><td>${p.n}</td><td>${f1(p.km)}</td><td>${f0(p.up)}</td><td>${f0(p.kcal)}</td></tr>`).join('') || '<tr><td colspan="5">Keine Touren in diesem Zeitraum</td></tr>'}
+      <table class="st-table"><tr><th></th><th>Touren</th><th>km</th><th>↗ m</th>${motorCat ? '<th>Zeit</th>' : '<th>kcal</th>'}</tr>
+        ${periods.slice().reverse().filter((p) => p.n).map((p) => `<tr><td>${p.label}</td><td>${p.n}</td><td>${f1(p.km)}</td><td>${f0(p.up)}</td><td>${motorCat ? dur(p.ms) : f0(p.kcal)}</td></tr>`).join('') || `<tr><td colspan="5">Keine ${MODE_NAME[cat]}-Touren in diesem Zeitraum</td></tr>`}
       </table>
-      <p class="t-sum">Jahr ${year}: ${yr.n} Tour${yr.n === 1 ? '' : 'en'} · ${f1(yr.km)} km · ↗ ${f0(yr.up)} m</p>`;
-    el('toursBody').querySelectorAll('.st-tabs button').forEach((b) => { b.onclick = () => renderStats(tours, b.dataset.m); });
+      <p class="t-sum">${MODE_ICON[cat]} Jahr ${year}: ${yr.n} Tour${yr.n === 1 ? '' : 'en'} · ${f1(yr.km)} km · ↗ ${f0(yr.up)} m</p>`;
+    el('toursBody').querySelectorAll('.st-tabs button').forEach((b) => { b.onclick = () => renderStats(allList, b.dataset.m, cat); });
+    el('toursBody').querySelectorAll('.st-cats button').forEach((b) => { b.onclick = () => renderStats(allList, mode, b.dataset.cat); });
     el('toursTitle').textContent = 'Statistik';
     el('toursBack').hidden = false;
   }
@@ -338,9 +356,9 @@
         <div><span>Abstieg</span><b>↘ ${s.down} m</b></div>
         <div><span>Höhe min / max</span><b>${s.minEle != null ? s.minEle + ' / ' + s.maxEle + ' m' : '–'}</b></div>
         ${(() => {
-          if (isMotor(t)) return `<div class="t-kcal"><span>Fortbewegung</span><b>${modeIcon(t)} ${window.travel ? travel.modes[s.mode].name : ''}</b></div>`;
+          if (isMotor(t)) return `<div class="t-kcal"><span>Fortbewegung</span><b>${modeIcon(t)} ${MODE_NAME[modeOf(t)]}</b></div>`;
           // Ältere Touren ohne gespeicherten Wert: mit den aktuellen Fitnessdaten nachrechnen
-          const k = s.kcal != null ? s.kcal : (window.fitness && fitness.profile() ? Math.round(fitness.calcKcal(t.points) || 0) : null);
+          const k = kcalOf(t) || (s.kcal != null ? s.kcal : null);
           return `<div class="t-kcal"><span>Kalorien (Schätzung)${s.activity ? ' · ' + fitness.activityName(s.activity) : ''}</span><b>${k != null ? '🔥 ≈ ' + k.toLocaleString('de-DE') + ' kcal' : '<small>Fitnessdaten im Menü eintragen</small>'}</b></div>`;
         })()}
       </div>
@@ -349,7 +367,10 @@
       ${photos.length ? `<div class="t-photos">${photos.map((p) => `<img data-pid="${p.id}" src="${blobUrl(p.thumb)}" alt="">`).join('')}</div>` : '<p class="hint">Noch keine Fotos. Während der Aufzeichnung mit 📷 fotografieren – oder hier nachträglich hinzufügen.</p>'}
       <label class="filebtn t-addphotos">＋ Fotos zu dieser Tour hinzufügen<input type="file" id="tPhotoInput" accept="image/*,.heic,.heif" multiple hidden></label>
       <div class="pl-buttons">
-        <button id="tShow" class="primary">${shownId === t.id ? 'Von Karte entfernen' : '🗺 Auf Karte zeigen'}</button>
+        <button id="tNav" class="primary" title="Diese Strecke als Route laden und mit Navigation nachfahren">🧭 Als Route navigieren</button>
+      </div>
+      <div class="pl-buttons">
+        <button id="tShow">${shownId === t.id ? 'Von Karte entfernen' : '🗺 Auf Karte zeigen'}</button>
         <button id="tGpx">GPX</button>
         <button id="tShare">Bild teilen</button>
       </div>
@@ -381,6 +402,12 @@
     el('tShow').onclick = () => {
       if (shownId === t.id) { hideOnMap(); el('tShow').textContent = '🗺 Auf Karte zeigen'; return; }
       showOnMap(t);
+    };
+    el('tNav').onclick = () => {
+      if (!window.useTrackAsRoute) return;
+      hideOnMap();
+      setOpen(false);
+      useTrackAsRoute(t.points, { name: t.name, mode: modeOf(t), seconds: Math.round((t.stats.activeMs || 0) / 1000), go: true });
     };
     el('tGpx').onclick = () => exportGpx(t);
     el('tShare').onclick = () => shareImage(t);
