@@ -228,7 +228,7 @@ async function lookupTerrain(lat, lng, rawAlt, altAcc) {
   if (elevBusy || !navigator.onLine) return;
   const d = elev.dem;
   if (d && haversine([d.lat, d.lng], [lat, lng]) < 40 && Date.now() - d.t < 5 * 60000) return;
-  if (Date.now() - (elev.lastLookup || 0) < 8000) return;   // höchstens alle 8 s (schnelle Fahrt)
+  if (Date.now() - (elev.lastLookup || 0) < (window.powerSave ? 60000 : 8000)) return;   // höchstens alle 8 s (Sparmodus: 60 s)
   elev.lastLookup = Date.now();
   elevBusy = true;
   try {
@@ -310,6 +310,8 @@ function autoZoom(v) {
 /* ---------- GPS ---------- */
 function onPosition(pos) {
   const c = pos.coords;
+  // Akku-Sparmodus (power.js): höchstens alle 4 s eine Position verarbeiten
+  if (window.powerSave && lastFix && pos.timestamp - lastFix.t < 4000) return;
   let alt = correctAlt(c.altitude);
   // Manche Handys liefern keine GPS-Höhe → Geländehöhe aus dem Höhenmodell (falls in der Nähe abgefragt)
   if (alt == null && elev.dem && haversine([elev.dem.lat, elev.dem.lng], [c.latitude, c.longitude]) < 100) alt = elev.dem.h;
@@ -337,8 +339,9 @@ function onPosition(pos) {
     const z = autoZoom(lastFix.speedCalc);
     // bei „Fahrtrichtung oben“ liegt die Kartenmitte etwas vor dem Standort (rotate.js)
     const ctr = window.followCenter ? followCenter(p) : [p[0], p[1]];
-    if (z && Math.abs(z - map.getZoom()) >= 1) map.setView(ctr, z, { animate: true });
-    else map.panTo(ctr, { animate: true });
+    const anim = !window.powerSave;
+    if (z && Math.abs(z - map.getZoom()) >= 1) map.setView(ctr, z, { animate: anim });
+    else map.panTo(ctr, { animate: anim });
   }
 
   if (state.running && !state.paused && c.accuracy <= MAX_ACCURACY_M) {
@@ -385,8 +388,13 @@ function render() {
   const ms = activeMs();
   const now = (state.running && !state.paused && lastFix && Date.now() - lastFix.t < 10000) ? lastFix.speedCalc * 3.6 : 0;
   const avg = ms > 0 ? (state.distance / 1000) / (ms / 3600000) : 0;
-  $('speedNow').textContent = (now < 0.5 ? 0 : now).toFixed(1).replace('.', ',');
-  $('speedAvg').textContent = avg.toFixed(1).replace('.', ',');
+  // Joggen: Pace (min/km) statt km/h
+  const pace = window.travel && travel.mode === 'run';
+  const fmtPace = (kmh) => { if (kmh < 2) return '–:––'; const s = Math.round(3600 / kmh); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  document.body.classList.toggle('pace', !!pace);
+  $('speedNow').textContent = pace ? fmtPace(now) : (now < 0.5 ? 0 : now).toFixed(1).replace('.', ',');
+  $('speedAvg').textContent = pace ? fmtPace(avg) : avg.toFixed(1).replace('.', ',');
+  $('speedNow').nextElementSibling.textContent = $('speedAvg').nextElementSibling.textContent = pace ? 'min/km' : 'km/h';
   $('distTotal').textContent = fmtKm(state.distance);
   $('distAll').textContent = fmtKm(state.allTime, 1);
   const s = Math.floor(ms / 1000);
@@ -535,8 +543,21 @@ $('gpxInput').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const xml = new DOMParser().parseFromString(await file.text(), 'application/xml');
-  const nodes = [...xml.querySelectorAll('trkpt, rtept')];
+  let nodes = [...xml.querySelectorAll('trkpt')];
+  if (!nodes.length) nodes = [...xml.querySelectorAll('rtept')];
   if (!nodes.length) return toast('Keine Punkte in der GPX-Datei gefunden.');
+  // Als gespeicherte Route übernehmen (route.js): navigierbar mit Abbiegehinweisen, auch offline
+  if (window.importGpxRoute) {
+    const pts = nodes.map((n) => {
+      const ele = n.querySelector('ele');
+      return [parseFloat(n.getAttribute('lat')), parseFloat(n.getAttribute('lon')), ele ? parseFloat(ele.textContent) : null];
+    }).filter((p) => isFinite(p[0]) && isFinite(p[1]));
+    const nameEl = xml.querySelector('trk > name, rte > name, metadata > name');
+    const name = (nameEl && nameEl.textContent.trim()) || file.name.replace(/\.gpx$/i, '');
+    $('menu').hidden = true; e.target.value = '';
+    importGpxRoute(pts, name.slice(0, 80));
+    return;
+  }
   const latlngs = nodes.map((n) => [parseFloat(n.getAttribute('lat')), parseFloat(n.getAttribute('lon'))]);
   if (routeLayer) map.removeLayer(routeLayer);
   routeLayer = L.polyline(latlngs, { color: '#6a3fb5', weight: 5, opacity: 0.7 }).addTo(map);
@@ -545,7 +566,12 @@ $('gpxInput').onchange = async (e) => {
   toast('Route geladen: ' + fmtDist(len));
   $('menu').hidden = true; e.target.value = '';
 };
-$('btnRouteClear').onclick = () => { if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; } $('menu').hidden = true; };
+$('btnRouteClear').onclick = () => {
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+  // GPX-Routen liegen jetzt im Routenplaner → dort leeren (bleiben unter „Gespeicherte Routen“)
+  else if (window.getPlannedRoute && getPlannedRoute().length) $('plClear').click();
+  $('menu').hidden = true;
+};
 $('btnResetAll').onclick = () => {
   if (!confirm('Summe aller Touren auf 0 setzen?')) return;
   state.allTime = state.distance; save(); render(); $('menu').hidden = true;
