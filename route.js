@@ -441,8 +441,153 @@
     saveFile(new Blob([gpx], { type: 'application/gpx+xml' }), 'route-' + new Date().toISOString().slice(0, 10) + '.gpx');
   };
 
+  /* ---------- Gespeicherte Routen (IndexedDB outdoorNavi.routes) ---------- */
+  // Eine gespeicherte Route enthält die fertig berechnete Strecke samt Abbiegehinweisen →
+  // später wieder „Route folgen“, auch offline, ohne neue Berechnung.
+  function routeDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('outdoorNavi.routes', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('routes', { keyPath: 'id' });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function dbDo(mode, fn) {
+    const db = await routeDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('routes', mode);
+      const r = fn(tx.objectStore('routes'));
+      tx.oncomplete = () => resolve(r && r.result);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  const allRoutes = () => dbDo('readonly', (s) => s.getAll()).then((l) => (l || []).sort((a, b) => b.created - a.created));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const PROFILE_ICON = { 'hiking-mountain': '🥾', trekking: '🚲', mtb: '🚵', fastbike: '🚴', 'car-eco': '🏍', 'car-fast': '🚗' };
+
+  function climb(coords) {
+    let up = 0, ref = null;
+    coords.forEach((c) => {
+      if (c[2] == null) return;
+      if (ref == null) ref = c[2];
+      if (c[2] - ref >= 5) { up += c[2] - ref; ref = c[2]; } else if (ref - c[2] >= 5) ref = c[2];
+    });
+    return Math.round(up);
+  }
+
+  el('plSave').onclick = async () => {
+    if (routeCoords.length < 2) return toast('Erst eine Route planen.');
+    const dist = routeCum[routeCum.length - 1];
+    const def = 'Route ' + new Date().toLocaleDateString('de-DE') + ' · ' + fmtDist(dist);
+    const name = prompt('Name der Route:', def);
+    if (name == null) return;
+    const r = {
+      id: 'route-' + Date.now(), created: Date.now(), name: name.trim() || def,
+      profile: el('plProfile').value, wp: waypoints.slice(), nogos: nogos.slice(),
+      coords: routeCoords, props: { 'total-time': savedRoute && savedRoute.props ? savedRoute.props['total-time'] : null, hints: routeHints },
+      dist, up: climb(routeCoords), source: (savedRoute && savedRoute.source) || 'plan'
+    };
+    try { await dbDo('readwrite', (s) => s.put(r)); toast('💾 Route gespeichert'); renderSaved(true); }
+    catch (e) { toast('Route konnte nicht gespeichert werden'); }
+  };
+  el('plSavedBtn').onclick = () => renderSaved(el('plSaved').hidden);
+
+  async function renderSaved(show) {
+    const ul = el('plSaved');
+    ul.hidden = !show;
+    let list = [];
+    try { list = await allRoutes(); } catch (e) {}
+    el('plSavedBtn').textContent = `📂 Gespeicherte Routen (${list.length})`;
+    if (!show) return;
+    ul.innerHTML = list.length ? list.map((r) => `<li data-id="${r.id}">
+        <div class="ps-txt" title="Auf der Karte zeigen"><b>${PROFILE_ICON[r.profile] || '🧭'} ${esc(r.name)}</b>
+          <small>${fmtDist(r.dist)} · ↗ ${r.up} m · ${r.source === 'tour' ? 'aus Tour' : 'geplant'} am ${new Date(r.created).toLocaleDateString('de-DE')}</small></div>
+        <button class="primary ps-go" title="Route folgen">▶</button>
+        <button class="ps-del" title="Route löschen">🗑</button></li>`).join('')
+      : '<li><small>Noch keine Routen gespeichert. Route planen und „💾 Route speichern“ tippen.</small></li>';
+    ul.querySelectorAll('li[data-id]').forEach((li) => {
+      const r = list.find((x) => x.id === li.dataset.id);
+      li.querySelector('.ps-txt').onclick = () => loadRoute(r, false);
+      li.querySelector('.ps-go').onclick = () => loadRoute(r, true);
+      li.querySelector('.ps-del').onclick = async () => {
+        if (!confirm(`Route „${r.name}“ löschen?`)) return;
+        await dbDo('readwrite', (s) => s.delete(r.id));
+        renderSaved(true);
+      };
+    });
+  }
+
+  // Route übernehmen: Strecke und Hinweise wie gespeichert (kein neuer Abruf bei BRouter)
+  function loadRoute(r, go) {
+    if (following && !confirm('Die aktuelle Navigation durch diese Route ersetzen?')) return;
+    stopFollowing();
+    if (reqCtl) reqCtl.abort();
+    el('plProfile').value = r.profile;
+    waypoints = r.wp.map((w) => ({ lat: w.lat, lng: w.lng }));
+    nogos = (r.nogos || []).slice();
+    savedRoute = { sig: signature(), coords: r.coords, props: r.props, source: r.source };
+    drawMarkers(); savePlan();
+    setRoute(r.coords, r.props);
+    el('plHint').textContent = `„${r.name}“ geladen. ▶ Route folgen startet die Navigation.`;
+    follow = false;
+    map.fitBounds(L.latLngBounds(r.coords.map((c) => [c[0], c[1]])), { paddingTopLeft: [20, 160], paddingBottomRight: [20, 120] });
+    if (go) el('plGo').onclick();
+  }
+
+  // Abbiegehinweise aus dem Streckenverlauf (für aufgezeichnete Touren, die keine BRouter-Hinweise haben):
+  // alle 10 m die Richtung 30 m davor und danach vergleichen, deutliche Knicke werden zum Hinweis.
+  function trackHints(coords) {
+    const cum = [0];
+    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + haversine(coords[i - 1], coords[i]));
+    const samp = [];
+    for (let i = 0, next = 0; i < coords.length; i++) if (cum[i] >= next) { samp.push(i); next = cum[i] + 10; }
+    const ang = samp.map((i, k) => {
+      if (k < 3 || k >= samp.length - 3) return 0;
+      const a = bearing(coords[samp[k - 3]], coords[i]), b = bearing(coords[i], coords[samp[k + 3]]);
+      return ((b - a + 540) % 360) - 180;   // + rechts, – links
+    });
+    const hints = []; let lastD = -Infinity;
+    for (let k = 1; k < ang.length - 1; k++) {
+      const a = ang[k], m = Math.abs(a);
+      if (m < 40 || m < Math.abs(ang[k - 1]) || m < Math.abs(ang[k + 1]) || cum[samp[k]] - lastD < 50) continue;
+      const cmd = m > 160 ? 10 : a > 0 ? (m > 130 ? 7 : m > 60 ? 5 : 6) : (m > 130 ? 4 : m > 60 ? 2 : 3);
+      hints.push([samp[k], cmd, 0]); lastD = cum[samp[k]];
+    }
+    return hints;
+  }
+
+  // Aufgezeichnete Tour als Route verwenden (tours.js): points = [lat, lng, höhe, zeit, neuerAbschnitt]
+  window.useTrackAsRoute = function (points, opts) {
+    opts = opts || {};
+    const coords = [];
+    points.forEach((p) => {
+      const c = [+(+p[0]).toFixed(6), +(+p[1]).toFixed(6), p[2] != null ? Math.round(p[2] * 10) / 10 : null];
+      if (!coords.length || haversine(coords[coords.length - 1], c) >= 8) coords.push(c);
+    });
+    const lastP = points[points.length - 1];
+    if (haversine(coords[coords.length - 1], lastP) > 0.5) coords.push([+(+lastP[0]).toFixed(6), +(+lastP[1]).toFixed(6), lastP[2]]);
+    if (coords.length < 2) { toast('Die Tour ist zu kurz für eine Route.'); return; }
+    const wp = (c) => ({ lat: c[0], lng: c[1] });
+    const s = coords[0], e = coords[coords.length - 1];
+    // Rundtour: zusätzlich den entferntesten Punkt als Wegpunkt, sonst lägen A und B aufeinander
+    let far = null;
+    if (haversine(s, e) < 200) far = coords.reduce((b, c) => (haversine(s, c) > haversine(s, b) ? c : b), s);
+    const mode = opts.mode && window.travel && travel.modes[opts.mode] ? opts.mode : null;
+    const r = {
+      name: opts.name || 'Tour', source: 'tour',
+      profile: mode ? travel.modes[mode].profile : el('plProfile').value,
+      wp: far ? [wp(s), wp(far), wp(e)] : [wp(s), wp(e)], nogos: [],
+      coords, props: { 'total-time': opts.seconds || null, hints: trackHints(coords) }
+    };
+    if (following) { if (!confirm('Die aktuelle Navigation durch diese Route ersetzen?')) return; stopFollowing(); }
+    if (mode && travel.mode !== mode && !state.running) travel.set(mode);   // passende Fortbewegungsart (Ansagen, Kalorien)
+    setOpen(true);
+    loadRoute(r, !!opts.go);
+  };
+
   /* ---------- Start ---------- */
   loadPlan();
+  renderSaved(false);
   if (waypoints.length) { drawMarkers(); calcRoute(); }
   if (following && waypoints.length) {
     const last = waypoints[waypoints.length - 1];
