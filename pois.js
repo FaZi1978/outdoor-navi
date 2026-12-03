@@ -1,10 +1,8 @@
 'use strict';
 /* =========================================================
-   Nützliche Punkte (OpenStreetMap über Overpass)
-   - zu Fuß / Joggen / Rad: Trinkwasser, Aussichtspunkte, Parkplätze,
-     Toiletten (Rad zusätzlich: Fahrrad-Reparaturstationen)
-   - Motorrad / Auto: Tankstellen, Ladesäulen, Parkplätze
-   Ebene „📍 Nützliche Punkte“ in der Ebenen-Auswahl (ein/aus, wird gemerkt).
+   Nützliche Punkte (OpenStreetMap über Overpass) – derzeit nur Tankstellen
+   (bei allen Fortbewegungsarten, ab Zoomstufe 12).
+   Ebene „📍 Nützliche Punkte: ⛽ Tankstellen“ in der Ebenen-Auswahl (ein/aus, wird gemerkt).
    Geladen wird in 0,1°-Feldern (ca. 11 × 7 km) und im Speicher behalten.
    ========================================================= */
 (function () {
@@ -30,17 +28,14 @@
     if (t.amenity === 'charging_station') return 'charge';
     return null;
   }
-  // Was passt zur Fortbewegungsart?
-  function wanted(k) {
-    const m = window.travel ? travel.mode : 'walk', K = KINDS[k];
-    if (m === 'moto' || m === 'car') return !!K.motor && !(m === 'moto' && k === 'charge');
-    if (m === 'bike') return !!(K.outdoor || K.bike);
-    return !!K.outdoor;
-  }
+  // Angezeigt werden (Wunsch des Nutzers) nur Tankstellen – unabhängig von der Fortbewegungsart.
+  // Die übrigen Arten bleiben oben definiert, falls sie später wieder gebraucht werden.
+  const SHOW = new Set(['fuel']);
+  const wanted = (k) => SHOW.has(k);
 
   map.createPane('pois').style.zIndex = 612;
   const layer = L.layerGroup();
-  layerControl.addOverlay(layer, '📍 Nützliche Punkte');
+  layerControl.addOverlay(layer, '📍 Nützliche Punkte: ⛽ Tankstellen');
   const cells = new Map();     // "lat:lng" (0,1°) -> [{ id, lat, lng, k, t }] | 'loading'
   const shown = new Map();     // id -> Marker
 
@@ -67,12 +62,7 @@
     cells.set(key, 'loading');
     const s = (la / 10).toFixed(1), w = (lo / 10).toFixed(1), n = ((la + 1) / 10).toFixed(1), e = ((lo + 1) / 10).toFixed(1);
     const bb = `(${s},${w},${n},${e})`;
-    const q = `[out:json][timeout:25];(
-      node[amenity~"^(drinking_water|toilets|bicycle_repair_station)$"]${bb};
-      node[amenity=water_point][drinking_water=yes]${bb};
-      node[tourism=viewpoint]${bb};
-      nwr[amenity~"^(parking|fuel|charging_station)$"]${bb};
-    );out center tags 2000;`;
+    const q = `[out:json][timeout:25];nwr[amenity=fuel]${bb};out center tags 1000;`;
     const j = await query(q);
     if (!j) {
       cells.set(key, { fail: Date.now() });   // in einer Minute erneut versuchen
@@ -119,8 +109,7 @@
 
   function draw() {
     if (!map.hasLayer(layer)) return;
-    const z = map.getZoom(), motor = window.travel && travel.cfg.motor;
-    if (z < (motor ? 12 : 13)) { layer.clearLayers(); shown.clear(); return; }
+    if (map.getZoom() < 12) { layer.clearLayers(); shown.clear(); return; }
     const b = map.getBounds().pad(0.1);
     const want = new Set();
     for (let la = Math.floor(b.getSouth() * 10); la <= Math.floor(b.getNorth() * 10); la++)
