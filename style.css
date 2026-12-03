@@ -319,8 +319,10 @@ button:disabled { opacity: .5; }
 #fitSave { width: 100%; margin: 12px 0 4px; }
 #fitness .hint { margin: 6px 0 0; }
 /* Kalorien-Kachel (links, unter den Zoom-Knöpfen) */
+.kcal-ctl { margin-top: 8px !important; }
+.kcal-ctl:has(#kcalTile[hidden]) { display: none; }
 #kcalTile {
-  position: fixed; z-index: 999; left: 10px; top: calc(240px + env(safe-area-inset-top));
+  display: block;
   min-width: 64px; padding: 6px 8px; border: 0; border-radius: 10px; background: #fff; color: #1d241f;
   box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 15px; line-height: 1.15; text-align: center;
   font-variant-numeric: tabular-nums;
@@ -527,7 +529,6 @@ progress[hidden] { display: none; }
 /* Profil sichtbar → Zoom-/Kartenkacheln und Kalorienkachel tiefer setzen, damit nichts verdeckt wird */
 body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-left,
 body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-right { top: 212px; }
-body:has(#stats.open #liveProf:not([hidden])) #kcalTile { top: calc(302px + env(safe-area-inset-top)); }
 
 /* Menü: bei vielen Einträgen scrollbar */
 #menu { max-height: calc(100% - 110px - env(safe-area-inset-bottom)); overflow-y: auto; }
@@ -578,6 +579,22 @@ body:has(#stats.open #liveProf:not([hidden])) #kcalTile { top: calc(302px + env(
 .t-statsbtn { flex: none; font-size: 14px; padding: 9px; margin-bottom: 6px; }
 .st-tabs { display: flex; gap: 8px; }
 .st-tabs button { font-size: 14px; padding: 8px; }
+/* Kategorien (Wandern, Joggen, Fahrrad, Motorrad, Auto) – je getrennt */
+.st-cats { display: flex; gap: 4px; margin-bottom: 4px; }
+.st-cats button { flex: 1; padding: 5px 2px; font-size: 20px; line-height: 1.1; display: flex; flex-direction: column; align-items: center; }
+.st-cats button small { font-size: 10px; }
+.st-head { margin: 6px 0 !important; }
+.t-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 0 0 8px; }
+.t-cats button { display: flex; flex-direction: column; align-items: flex-start; padding: 7px 9px; font-size: 13px; text-align: left; }
+.t-cats button b { font-size: 16px; }
+.t-cats button small { color: var(--muted); font-size: 11px; }
+/* Gespeicherte Routen im Planer */
+.pl-saved { list-style: none; margin: 6px 0 0; padding: 0; max-height: 34vh; overflow-y: auto; }
+.pl-saved li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid rgba(0,0,0,.08); }
+.pl-saved li .ps-txt { flex: 1; min-width: 0; cursor: pointer; }
+.pl-saved li .ps-txt b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-saved li .ps-txt small { color: var(--muted); font-size: 12px; }
+.pl-saved li button { flex: none; padding: 6px 9px; font-size: 14px; }
 .st-chart { width: 100%; height: 130px; display: block; margin-top: 8px; }
 .st-chart rect { fill: var(--green-l); }
 .st-chart rect.cur { fill: #e08a00; }
