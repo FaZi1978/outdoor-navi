@@ -89,6 +89,8 @@ button:active { filter: brightness(.9); }
   max-height: calc(100% - 260px); overflow-y: auto;
 }
 #planner[hidden] { display: none; }
+/* Inhalte nicht zusammendrücken – stattdessen scrollt der ganze Planer (sonst schrumpft z. B. die Liste der gespeicherten Routen auf 0) */
+#planner > * { flex-shrink: 0; }
 .pl-head { display: flex; align-items: center; gap: 8px; }
 .pl-head b { flex: 1; font-size: 16px; }
 select, input[type=search] {
