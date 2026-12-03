@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="de">
 <head>
   <meta charset="utf-8">
@@ -102,6 +102,7 @@
   <div id="modeMenu" hidden>
     <b>Unterwegs mit …</b>
     <button data-m="walk">🥾 Wandern</button>
+    <button data-m="run">🏃 Joggen</button>
     <button data-m="bike">🚲 Fahrrad</button>
     <button data-m="moto">🏍 Motorrad</button>
     <button data-m="car">🚗 Auto</button>
@@ -125,7 +126,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 57</p>
+    <p class="hint" id="appVersion">Version 58</p>
     <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
@@ -164,6 +165,11 @@
       <button id="plGpx">GPX speichern</button>
       <button id="plGo" class="primary">▶ Route folgen</button>
     </div>
+    <div class="pl-buttons">
+      <button id="plSave">💾 Route speichern</button>
+      <button id="plSavedBtn">📂 Gespeicherte Routen</button>
+    </div>
+    <ul id="plSaved" class="pl-saved" hidden></ul>
   </section>
 
   <!-- Meine Touren -->
