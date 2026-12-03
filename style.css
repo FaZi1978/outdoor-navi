@@ -588,6 +588,39 @@ body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-right { top: 
 .t-cats button { display: flex; flex-direction: column; align-items: flex-start; padding: 7px 9px; font-size: 13px; text-align: left; }
 .t-cats button b { font-size: 16px; }
 .t-cats button small { color: var(--muted); font-size: 11px; }
+/* Ziele, Bestwerte, Zwischenzeiten */
+.goal-line { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 14px; }
+.goal-line span { flex: 1; }
+.goal-set { margin: 8px 0 4px; }
+.goal-bar { height: 7px; border-radius: 4px; background: rgba(0,0,0,.12); overflow: hidden; margin: 2px 0 6px; width: 100%; }
+.goal-bar i { display: block; height: 100%; background: #e8590c; border-radius: 4px; }
+.goal-bar.done i { background: #2f8a3a; }
+.t-cats .goal-bar { margin: 3px 0 0; }
+.st-table.bests td:nth-child(2) { white-space: nowrap; }
+.t-splits { margin: 8px 0; }
+.t-splits summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.st-table tr.best td { color: #2f8a3a; font-weight: 600; }
+/* Nützliche Punkte */
+.poi-icon { width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; }
+/* Pulsgurt, Timer, Sparmodus */
+.hr-tile { font-size: 13px; color: #c62828; }
+.hr-tile b { font-size: 15px; }
+.fit-check { display: flex; gap: 8px; align-items: center; margin: 12px 0 4px; font-size: 14px; }
+.fit-hr { margin-top: 8px; }
+.fit-hr button { width: 100%; }
+#hrConnect.on, #btnPower.on { background: #2f5d3a; color: #fff; }
+.rt-box { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,.12); }
+.rt-box label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
+.rt-box input { max-width: 60%; font-size: 15px; padding: 6px; }
+.rt-box #rtStart { width: 100%; margin-top: 6px; }
+.rt-state { font-size: 14px; margin: 6px 0; }
+#rtBox.warn b { color: #c62828; }
+#rtAlarm { z-index: 3000; }
+#rtAlarm p { font-size: 16px; }
+#rtAlarm button { width: 100%; margin: 6px 0; }
+body.power-save .leaflet-tile-pane { filter: brightness(0.78); }
+#plSun.warn { color: #c62828; font-weight: 600; }
 /* Gespeicherte Routen im Planer */
 .pl-saved { list-style: none; margin: 6px 0 0; padding: 0; max-height: 34vh; overflow-y: auto; }
 .pl-saved li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid rgba(0,0,0,.08); }
