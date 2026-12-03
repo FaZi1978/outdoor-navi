@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="de">
 <head>
   <meta charset="utf-8">
@@ -61,6 +61,9 @@
       <span id="sunBox" title="Tageslicht">☀ <b id="sunInfo">–</b></span>
       <span id="pressBox" class="press" title="Luftdruck – antippen für Details">⏲ <b id="press">–</b> hPa <span id="pressTrend"></span></span>
       <span>🎯 <b id="gpsAcc">–</b></span>
+      <span id="hrBox" hidden title="Puls (Brustgurt)">❤ <b id="hrNow">–</b></span>
+      <span id="rtBox" hidden title="„Ich bin zurück“-Timer">⏰ <b id="rtNow">–</b></span>
+      <span id="powerBox" hidden title="Akku-Sparmodus an">🔋 Sparmodus</span>
       <span>Σ alle Touren: <b id="distAll">0.0</b> km</span>
       <span id="netState" class="net-off" hidden>📴 Offline</span>
     </div>
@@ -119,6 +122,7 @@
     <button id="btnNight">🌃 Nachtmodus: aus</button>
     <button id="btnBig">🧤 Große Knöpfe: aus</button>
     <button id="btnBlitzWarn">📸 Blitzer-Warnung: aus</button>
+    <button id="btnPower">🔋 Akku-Sparmodus: aus</button>
     <button id="btnGpxExport">Track als GPX speichern</button>
     <label class="filebtn">GPX-Route laden<input type="file" id="gpxInput" accept=".gpx,application/gpx+xml" hidden></label>
     <button id="btnRouteClear">Geladene Route entfernen</button>
@@ -126,7 +130,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 58</p>
+    <p class="hint" id="appVersion">Version 59</p>
     <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
@@ -155,11 +159,16 @@
       <span>↘ <b id="plDown">–</b></span>
       <span>⏱ <b id="plTime">–</b></span>
     </div>
+    <p class="hint" id="plSun" hidden></p>
     <canvas id="plProfileChart" height="70" hidden></canvas>
     <div class="pl-buttons">
       <button id="plFromMe">📍 Start: mein Standort</button>
       <button id="plUndo">↶ Zurück</button>
       <button id="plClear">Leeren</button>
+    </div>
+    <div class="pl-buttons">
+      <button id="plRound" title="Rundtour ab meinem Standort vorschlagen">⟳ Rundtour</button>
+      <button id="plReverse" title="Route in Gegenrichtung (Rückweg)">⇄ Umkehren</button>
     </div>
     <div class="pl-buttons">
       <button id="plGpx">GPX speichern</button>
@@ -255,6 +264,33 @@
       <button id="sosCopy">📋 Kopieren</button>
     </div>
     <p class="hint">112 = Notruf (Feuerwehr, Rettungsdienst, Bergwacht) – funktioniert in ganz Europa, auch ohne SIM-Guthaben. Sag zuerst, <b>wo</b> du bist: die Koordinaten oben vorlesen. Anruf und SMS gehen auch ohne Internet.</p>
+    <!-- „Ich bin zurück“-Timer -->
+    <div class="rt-box">
+      <b>⏰ „Ich bin zurück“-Timer</b>
+      <p class="hint">Bist du bis zur Rückkehrzeit nicht zurück (Tour nicht beendet), schlägt die App Alarm und bietet an, deinem Notfallkontakt eine SMS mit deinem Standort zu schicken.</p>
+      <div id="rtSetup">
+        <label>Zurück bis <input id="rtTime" type="time"></label>
+        <label>Notfallkontakt (Telefon) <input id="rtPhone" type="tel" inputmode="tel" placeholder="z. B. 0171 1234567" autocomplete="off"></label>
+        <button id="rtStart" class="primary">⏰ Timer starten</button>
+      </div>
+      <div id="rtActive" hidden>
+        <p id="rtState" class="rt-state"></p>
+        <div class="pl-buttons">
+          <button id="rtPlus">+ 30 Min.</button>
+          <button id="rtStop">✔ Ich bin zurück</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Alarm: Rückkehrzeit überschritten -->
+  <section id="rtAlarm" class="sheet" hidden>
+    <div class="pl-head"><b>⏰ Rückkehrzeit überschritten</b></div>
+    <p id="rtAlarmText"></p>
+    <button id="rtOk" class="primary">✔ Mir geht es gut (Timer beenden)</button>
+    <button id="rtLater">+ 30 Minuten verlängern</button>
+    <a id="rtSms" class="sos-btn call" href="sms:">💬 SMS mit Standort an Notfallkontakt</a>
+    <a class="sos-btn" href="tel:112">📞 112 anrufen</a>
   </section>
 
   <!-- Datensicherung -->
@@ -302,6 +338,11 @@
     </div>
     <div id="fitInfo"></div>
     <button id="fitSave" class="primary">Speichern</button>
+    <label class="fit-check"><input type="checkbox" id="fitKmVoice"> 🏃 Kilometer-Ansage beim Joggen (Zeit und Pace je km)</label>
+    <div class="fit-hr">
+      <button id="hrConnect">❤ Pulsgurt verbinden (Bluetooth)</button>
+      <p class="hint" id="hrInfo">Brustgurte mit Bluetooth-Herzfrequenz (z. B. Polar H10, Garmin HRM, Wahoo TICKR). Mit Puls wird der Kalorienverbrauch genauer.</p>
+    </div>
     <p class="hint">Der Kalorienverbrauch ist eine Schätzung aus deinen Körperdaten, Geschwindigkeit, Zeit, Strecke und Steigung (GPS). Tatsächliche Werte können je nach Fitness, Gelände und Gepäck um 20 % und mehr abweichen. Die Daten bleiben nur auf diesem Handy.</p>
   </section>
 
@@ -343,6 +384,7 @@
   <script src="route.js"></script>
   <script src="traffic.js"></script>
   <script src="blitzer.js"></script>
+  <script src="pois.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
   <script src="photos.js"></script>
   <script src="https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js"></script>
@@ -354,8 +396,11 @@
   <script src="motobans.js"></script>
   <script src="pocket.js"></script>
   <script src="fitness.js"></script>
+  <script src="sport.js"></script>
+  <script src="hr.js"></script>
   <script src="backup.js"></script>
   <script src="sos.js"></script>
+  <script src="power.js"></script>
   <script src="extras.js"></script>
   <script src="display.js"></script>
   <script src="rotate.js"></script>
