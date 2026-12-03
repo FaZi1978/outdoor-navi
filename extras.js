@@ -98,7 +98,11 @@ const extrasFail = (part, e) => { if (window.logAppError) logAppError(part + ': 
     // Bildschirmwinkel = Himmelsrichtung + Kartendrehung (Karte kann in Fahrtrichtung gedreht sein)
     cone.style.transform = `rotate(${shown + (map.getBearing ? map.getBearing() : 0)}deg)`;
   }
-  setInterval(() => { try { drawHeading(); } catch (e) { /* einzelne Ausfälle ignorieren */ } }, 120);
+  let headTick = 0;
+  setInterval(() => {
+    if (window.powerSave && ++headTick % 8) return;   // Akku-Sparmodus: ca. 1× pro Sekunde
+    try { drawHeading(); } catch (e) { /* einzelne Ausfälle ignorieren */ }
+  }, 120);
 } catch (e) { extrasFail('Blickrichtung', e); } })();
 
 (function () { try {
@@ -123,6 +127,7 @@ const extrasFail = (part, e) => { if (window.logAppError) logAppError(part + ': 
     const Jset = J2000 + J0 + (w + lw) / (2 * Math.PI) + n + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * Lsun);
     return { rise: fromJulian(Jnoon - (Jset - Jnoon)), set: fromJulian(Jset) };
   }
+  window.sunTimes = sunTimes;   // auch für die Ankunftszeit im Routenplaner (route.js)
   const hm = (d) => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   function drawSun() {
     const p = lastFix ? lastFix.p : [map.getCenter().lat, map.getCenter().lng];
