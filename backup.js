@@ -9,7 +9,8 @@
 (function () {
   const el = (id) => document.getElementById(id);
   const LAST_KEY = 'outdoorNavi.lastBackup';
-  const DBS = [{ name: 'outdoorNavi.tours', store: 'tours' }, { name: 'outdoorNavi.photos', store: 'photos' }];
+  const DBS = [{ name: 'outdoorNavi.tours', store: 'tours' }, { name: 'outdoorNavi.photos', store: 'photos' },
+    { name: 'outdoorNavi.routes', store: 'routes' }];   // gespeicherte Routen (route.js)
 
   /* ---------- IndexedDB ---------- */
   function openDb(name, store) {
