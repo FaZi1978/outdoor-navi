@@ -258,6 +258,8 @@
     }
   }
   el('btnOffline').onclick = () => setOpen(true);
+  // Von „Gespeicherte Routen“ (⬇): direkt den Korridor entlang der geladenen Route anbieten
+  window.openOfflineFor = (mode) => { el('offMode').value = mode; setOpen(true); };
   el('offClose').onclick = () => setOpen(false);
   el('offStart').onclick = download;
   el('offCancel').onclick = () => { if (running) running.cancel = true; };
