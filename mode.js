@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Fortbewegungsart: Wandern, Fahrrad, Motorrad, Auto
+   Fortbewegungsart: Wandern, Joggen, Fahrrad, Motorrad, Auto
    Steuert u. a. Routing-Profil, Sprachansagen, erlaubte Höchst-
    geschwindigkeit der Aufzeichnung, automatisches Zoomen beim Fahren,
    Kalorien und Schutzgebietswarnungen.
@@ -11,6 +11,7 @@
   const KEY = 'outdoorNavi.mode';
   const MODES = {
     walk: { icon: '🥾', name: 'Wandern', profile: 'hiking-mountain', motor: false, maxMs: 42, voice: false },
+    run: { icon: '🏃', name: 'Joggen', profile: 'hiking-mountain', motor: false, maxMs: 42, voice: false },
     bike: { icon: '🚲', name: 'Fahrrad', profile: 'trekking', motor: false, maxMs: 42, voice: false },
     moto: { icon: '🏍', name: 'Motorrad', profile: 'car-eco', motor: true, maxMs: 90, voice: true },
     car: { icon: '🚗', name: 'Auto', profile: 'car-fast', motor: true, maxMs: 90, voice: true }
