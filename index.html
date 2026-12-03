@@ -130,7 +130,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 59</p>
+    <p class="hint" id="appVersion">Version 60</p>
     <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
@@ -148,6 +148,8 @@
       </select>
       <button id="plClose" class="icon small" title="Planer schließen">✕</button>
     </div>
+    <!-- Straßenarten (nur Motorrad/Auto) – grün = erlaubt, durchgestrichen = wird gemieden -->
+    <div id="plRoads" class="pl-roads" hidden></div>
     <div class="pl-search">
       <input id="plSearch" type="search" placeholder="Ort suchen und als Wegpunkt hinzufügen…" autocomplete="off">
       <ul id="plResults" hidden></ul>
