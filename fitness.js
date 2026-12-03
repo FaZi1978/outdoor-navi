@@ -57,6 +57,22 @@
     return m;
   }
 
+  // Durchschnittspuls im Zeitraum (±10 s Toleranz), null ohne Messwerte
+  function hrAvg(hr, t0, t1) {
+    let lo = 0, hi = hr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (hr[m][0] < t0 - 10000) lo = m + 1; else hi = m; }
+    let sum = 0, n = 0;
+    for (let i = lo; i < hr.length && hr[i][0] <= t1 + 10000; i++) { sum += hr[i][1]; n++; }
+    return n ? sum / n : null;
+  }
+  // Kalorien pro Minute aus dem Puls (Keytel et al. 2005); unter Ruhepuls-Niveau nicht unter 1 MET
+  function hrKcalPerMin(bpm, p) {
+    const age = p.age || 40;
+    const k = p.sex === 'm' ? (-55.0969 + 0.6309 * bpm + 0.1988 * p.weight + 0.2017 * age) / 4.184
+      : (-20.4022 + 0.4472 * bpm - 0.1263 * p.weight + 0.074 * age) / 4.184;
+    return Math.max(k, bmr(p) / 1440);
+  }
+
   // Kalorien für eine Punktliste [lat, lng, höhe, zeit, neuerAbschnitt]
   function calcKcal(points, opts) {
     const p = opts && opts.profile || profile;
@@ -64,11 +80,15 @@
     const act = (opts && opts.activity) || actFor(opts && opts.mode, p)
       || (window.travel && state.running ? actFor(travel.mode, p) : null) || p.activity || 'walk';
     const perHour = bmr(p) / 24;                          // kcal pro Stunde = 1 MET
+    // Puls vom Brustgurt (hr.js): [[zeit, bpm], …] – wo vorhanden, genauer als die Schätzung aus dem Tempo
+    const hr = (opts && opts.hr) || (state.running && points === state.points ? state.hr : null);
     let kcal = 0, s = 0, dist = 0;
     const flush = (i) => {
       const a = points[s], b = points[i];
       const dt = (b[3] - a[3]) / 3600000;
       if (dt <= 0) return;
+      const bpm = hr && hr.length ? hrAvg(hr, a[3], b[3]) : null;
+      if (bpm) { kcal += hrKcalPerMin(bpm, p) * dt * 60; return; }
       const kmh = dist / 1000 / dt;
       const grade = a[2] != null && b[2] != null && dist > 0 ? (b[2] - a[2]) / dist : 0;
       kcal += met(act, kmh, grade, p.weight) * perHour * dt;
@@ -85,7 +105,10 @@
       }
     }
     // Laufende Tour: Zeit seit dem letzten Punkt mitzählen
-    if (opts && opts.tailMs > 0) kcal += met(act, opts.tailKmh || 0, 0, p.weight) * perHour * opts.tailMs / 3600000;
+    if (opts && opts.tailMs > 0) {
+      const bpm = hr && hr.length ? hrAvg(hr, Date.now() - opts.tailMs, Date.now()) : null;
+      kcal += bpm ? hrKcalPerMin(bpm, p) * opts.tailMs / 60000 : met(act, opts.tailKmh || 0, 0, p.weight) * perHour * opts.tailMs / 3600000;
+    }
     return kcal;
   }
 
@@ -129,6 +152,7 @@
     const k = liveKcal();
     tile.innerHTML = k == null ? '🔥 <small>Fitnessdaten<br>eintragen</small>'
       : `🔥 <b>${Math.round(k)}</b> <small>kcal</small>`;
+    if (window.hrNow) tile.innerHTML += `<br><span class="hr-tile">❤ <b>${hrNow}</b></span>`;
     const pk = el('pkKcal');
     if (pk) pk.textContent = k == null ? '–' : Math.round(k);
   }
