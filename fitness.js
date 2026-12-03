@@ -61,7 +61,8 @@
   function calcKcal(points, opts) {
     const p = opts && opts.profile || profile;
     if (!valid(p) || !points || !points.length) return null;
-    const act = (opts && opts.activity) || p.activity || 'walk';
+    const act = (opts && opts.activity) || actFor(opts && opts.mode, p)
+      || (window.travel && state.running ? actFor(travel.mode, p) : null) || p.activity || 'walk';
     const perHour = bmr(p) / 24;                          // kcal pro Stunde = 1 MET
     let kcal = 0, s = 0, dist = 0;
     const flush = (i) => {
@@ -99,6 +100,27 @@
 
   /* ---------- Kachel während der Tour ---------- */
   const tile = el('kcalTile');
+  // Als Karten-Element in die linke Spalte (unter Zoom und Kompass) – so kann nichts überlappen.
+  // setTimeout: erst nachdem rotate.js den Kompass angelegt hat → Reihenfolge Zoom, Kompass, Kalorien
+  setTimeout(() => {
+    const Ctl = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd() {
+        const box = L.DomUtil.create('div', 'kcal-ctl');
+        box.appendChild(tile);
+        L.DomEvent.disableClickPropagation(box);
+        return box;
+      }
+    });
+    new Ctl().addTo(map);
+  }, 0);
+  // Kalorien nach Fortbewegungsart: Joggen = Laufen, Fahrrad = Rad (bzw. MTB laut Fitnessdaten)
+  function actFor(mode, p) {
+    if (mode === 'run') return 'run';
+    if (mode === 'bike') return p && p.activity === 'mtb' ? 'mtb' : 'bike';
+    if (mode === 'walk') return 'walk';
+    return null;
+  }
   function renderTile() {
     // Mit Motorrad/Auto keine Kalorien
     const show = state.running && !(window.travel && travel.cfg.motor);
@@ -160,6 +182,7 @@
 
   window.fitness = {
     calcKcal, liveKcal, activityName: (a) => ACT[a] || ACT.walk,
+    actFor: (mode) => actFor(mode, valid(profile) ? profile : null),
     profile: () => (valid(profile) ? profile : null)
   };
 })();
