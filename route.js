@@ -562,10 +562,18 @@
       coords: routeCoords, props: { 'total-time': savedRoute && savedRoute.props ? savedRoute.props['total-time'] : null, hints: routeHints },
       dist, up: climb(routeCoords), source: (savedRoute && savedRoute.source) || 'plan'
     };
-    try { await dbDo('readwrite', (s) => s.put(r)); toast('💾 Route gespeichert'); renderSaved(true); }
+    try {
+      await dbDo('readwrite', (s) => s.put(r)); toast('💾 Route gespeichert');
+      await renderSaved(true); el('plSaved').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
     catch (e) { toast('Route konnte nicht gespeichert werden'); }
   };
-  el('plSavedBtn').onclick = () => renderSaved(el('plSaved').hidden);
+  el('plSavedBtn').onclick = async () => {
+    const show = el('plSaved').hidden;
+    await renderSaved(show);
+    // Liste sitzt unten im Planer → sichtbar machen
+    if (show) el('plSaved').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
 
   async function renderSaved(show) {
     const ul = el('plSaved');
