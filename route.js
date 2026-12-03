@@ -31,7 +31,65 @@
   // Die berechnete Route wird mitgespeichert, damit sie auch offline nach einem Neustart da ist
   let savedRoute = null;   // { sig, coords, props }
   let nogos = [];              // zu meidende Stellen [{lat, lng, r}] (z. B. Stau, Sperrung)
-  const signature = () => el('plProfile').value + '|' + waypoints.map((w) => w.lat + ',' + w.lng).join(';')
+  /* ---------- Straßenarten (nur Motorrad/Auto): Autobahn, Landstraße, Maut, Fähre ein/aus ---------- */
+  // true = erlaubt. Autobahn und Maut kennt das BRouter-Profil selbst (profile:avoid_…=1);
+  // für Fähren und Landstraßen wird einmalig ein ergänzter Profil-Text bei BRouter hinterlegt.
+  const ROADS_KEY = 'outdoorNavi.roadOpts';
+  const ROADS = [['motorway', '🛣 Autobahn'], ['country', '🛤 Landstraße'], ['toll', '💶 Maut'], ['ferry', '⛴ Fähre']];
+  let roads = { motorway: true, country: true, toll: true, ferry: true };
+  try { roads = Object.assign(roads, JSON.parse(localStorage.getItem(ROADS_KEY)) || {}); } catch (e) {}
+  const isCar = () => /^car-/.test(el('plProfile').value);
+  const roadSig = () => (isCar() ? ROADS.map(([k]) => (roads[k] ? 1 : 0)).join('') : '');
+  function renderRoads() {
+    const box = el('plRoads');
+    box.hidden = !isCar();
+    box.querySelectorAll('button[data-r]').forEach((b) => {
+      const on = roads[b.dataset.r];
+      b.classList.toggle('on', on);
+      b.title = (on ? 'erlaubt' : 'wird gemieden') + ' – antippen zum Umschalten';
+      b.setAttribute('aria-pressed', on);
+    });
+  }
+  function initRoads() {
+    el('plRoads').innerHTML = ROADS.map(([k, label]) => `<button type="button" data-r="${k}">${label}</button>`).join('');
+    el('plRoads').querySelectorAll('button[data-r]').forEach((b) => {
+      b.onclick = () => {
+        roads[b.dataset.r] = !roads[b.dataset.r];
+        try { localStorage.setItem(ROADS_KEY, JSON.stringify(roads)); } catch (e) {}
+        renderRoads(); savePlan(); calcRoute();
+        toast(`${ROADS.find((x) => x[0] === b.dataset.r)[1]}: ${roads[b.dataset.r] ? 'erlaubt' : 'wird gemieden'}`);
+      };
+    });
+    renderRoads();
+  }
+  // Ergänzter Profil-Text (car-fast / car-eco + Schalter avoid_ferries, avoid_country), ID wird gemerkt
+  const CUSTOM_KEY = 'outdoorNavi.brouterCustom';
+  let customIds = {};
+  try { customIds = JSON.parse(localStorage.getItem(CUSTOM_KEY)) || {}; } catch (e) {}
+  async function customProfile(base, fresh) {
+    const c = customIds[base];
+    if (!fresh && c && Date.now() - c.t < 6 * 3600000) return c.id;   // BRouter löscht hochgeladene Profile nach einiger Zeit
+    // Profil-Text liegt der App bei (brouter.de erlaubt das direkte Laden der Original-Profile aus dem Browser nicht)
+    const res = await fetch(`brouter-${base}.brf`);
+    if (!res.ok) throw new Error('Profil fehlt');
+    const txt = await res.text();
+    const j = await (await fetch(`${BROUTER}/profile`, { method: 'POST', body: txt })).json();
+    if (!j.profileid || j.error) throw new Error(j.error || 'Profil-Upload fehlgeschlagen');
+    customIds[base] = { id: j.profileid, t: Date.now() };
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customIds)); } catch (e) {}
+    return j.profileid;
+  }
+  // Profil + Zusatzparameter für die Anfrage
+  async function routingProfile(fresh) {
+    const base = el('plProfile').value;
+    if (!isCar()) return { profile: base, extra: '' };
+    let extra = (roads.motorway ? '' : '&profile:avoid_motorways=1') + (roads.toll ? '' : '&profile:avoid_toll=1');
+    if (roads.ferry && roads.country) return { profile: base, extra };
+    extra += (roads.ferry ? '' : '&profile:avoid_ferries=1') + (roads.country ? '' : '&profile:avoid_country=1');
+    return { profile: await customProfile(base, fresh), extra, custom: true };
+  }
+
+  const signature = () => el('plProfile').value + roadSig() + '|' + waypoints.map((w) => w.lat + ',' + w.lng).join(';')
     + '|' + nogos.map((n) => n.lat + ',' + n.lng + ',' + n.r).join(';');
   function savePlan() {
     try {
@@ -123,10 +181,11 @@
     if (waypoints.length && haversine([waypoints[0].lat, waypoints[0].lng], [me.lat, me.lng]) < 30) return;
     addWaypoint(me, 0);
   };
-  el('plProfile').onchange = () => { savePlan(); calcRoute(); };
+  el('plProfile').onchange = () => { renderRoads(); savePlan(); calcRoute(); };
   // Fortbewegungsart gewechselt → passendes Routing-Profil, Route neu berechnen
   window.addEventListener('travelmode', () => {
     el('plProfile').value = travel.cfg.profile;
+    renderRoads();
     voiceOn = travel.cfg.voice; renderVoiceBtn();
     try { localStorage.setItem(VOICE_KEY, voiceOn ? '1' : '0'); } catch (e) {}
     savePlan(); calcRoute();
@@ -146,11 +205,19 @@
     const lonlats = waypoints.map((w) => w.lng + ',' + w.lat).join('|');
     // timode=2: Abbiegehinweise (voicehints) mitliefern – für Anzeige und Sprachansagen
     const ng = nogos.length ? '&nogos=' + nogos.map((n) => `${n.lng.toFixed(5)},${n.lat.toFixed(5)},${Math.round(n.r)}`).join('|') : '';
-    const url = `${BROUTER}?lonlats=${lonlats}&profile=${el('plProfile').value}&alternativeidx=0&format=geojson&timode=2${ng}`;
     el('plHint').textContent = 'Route wird berechnet…';
+    const ctl = reqCtl;
     try {
-      const res = await fetch(url, { signal: reqCtl.signal });
-      const text = await res.text();
+      let rp = await routingProfile(false);
+      if (ctl.signal.aborted) return;
+      const get = async () => {
+        const url = `${BROUTER}?lonlats=${lonlats}&profile=${rp.profile}${rp.extra}&alternativeidx=0&format=geojson&timode=2${ng}`;
+        const r = await fetch(url, { signal: ctl.signal });
+        return [r, await r.text()];
+      };
+      let [res, text] = await get();
+      // Hinterlegtes Profil inzwischen bei BRouter gelöscht → neu hochladen, einmal wiederholen
+      if (!res.ok && rp.custom && /profile/i.test(text)) { rp = await routingProfile(true); [res, text] = await get(); }
       if (!res.ok) throw new Error(text.trim().slice(0, 140) || res.status);
       const f = JSON.parse(text).features[0];
       const coords = f.geometry.coordinates.map((c) => [+c[1].toFixed(6), +c[0].toFixed(6), c[2]]);
@@ -748,6 +815,7 @@
 
   /* ---------- Start ---------- */
   loadPlan();
+  initRoads();
   renderSaved(false);
   if (waypoints.length) { drawMarkers(); calcRoute(); }
   if (following && waypoints.length) {
