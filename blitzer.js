@@ -99,7 +99,7 @@
     try {
       if (!window.speechSynthesis) return;
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; speechSynthesis.speak(u);
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; u.volume = 1; speechSynthesis.speak(u);
     } catch (e) {}
   }
   setInterval(() => {
@@ -126,7 +126,8 @@
       if (navigator.vibrate && !window.isIOS) navigator.vibrate([200, 100, 200]);
       toast(`📸 Blitzer in ${m} m` + (sp ? ` – Tempo ${sp}` : ''), 6000);
       // erst Warnton, danach Ansage – funktioniert mit und ohne geplante Route
-      const ms = window.beep ? beep() : 0;
+      // Warnton als kurze Audiodatei: Android stellt laufende Musik dabei leiser (siehe app.js alertSound)
+      const ms = window.alertSound ? alertSound(ALERT_TONE) : window.beep ? beep() : 0;
       setTimeout(() => say(`Blitzer in ${m} Metern` + (sp ? `, Tempo ${sp}.` : '.')), ms + 150);
     });
   }, 1000);
