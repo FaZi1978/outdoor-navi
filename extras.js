@@ -89,15 +89,19 @@ const extrasFail = (part, e) => { if (window.logAppError) logAppError(part + ': 
     else if (compassOk) h = heading;
     else if (moving) h = moveDir;
     cone.classList.toggle('gps-dir', h != null && h === moveDir && !compassOk);
-    if (h == null) { cone.style.display = 'none'; return; }
+    if (h == null) { cone.style.display = 'none'; viewHead = null; return; }
     // weich drehen, den kürzeren Weg nehmen
     if (shown == null) shown = h;
     let d = ((h - shown + 540) % 360) - 180;
     shown = (shown + d * 0.35 + 360) % 360;
+    viewHead = { h: shown, t: Date.now() };
     cone.style.display = 'block';
     // Bildschirmwinkel = Himmelsrichtung + Kartendrehung (Karte kann in Fahrtrichtung gedreht sein)
     cone.style.transform = `rotate(${shown + (map.getBearing ? map.getBearing() : 0)}deg)`;
   }
+  // Richtung des Sichtkegels (geglättet) für die Kartendrehung in rotate.js – null, wenn unbekannt
+  let viewHead = null;
+  window.viewHeading = () => (viewHead && Date.now() - viewHead.t < 2000 ? viewHead.h : null);
   let headTick = 0;
   setInterval(() => {
     if (window.powerSave && ++headTick % 8) return;   // Akku-Sparmodus: ca. 1× pro Sekunde
