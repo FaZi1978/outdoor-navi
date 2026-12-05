@@ -430,8 +430,10 @@
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'de-DE'; if (deVoice) u.voice = deVoice; u.rate = 1.02;
-      speechSynthesis.speak(u);
+      u.lang = 'de-DE'; if (deVoice) u.voice = deVoice; u.rate = 1.02; u.volume = 1;
+      // Laufende Musik kurz leiser stellen (stille Audiodatei, app.js alertSound) und dann sprechen
+      if (window.alertSound) { alertSound(null); setTimeout(() => speechSynthesis.speak(u), 200); }
+      else speechSynthesis.speak(u);
     } catch (e) {}
   }
   window.navSay = say;
