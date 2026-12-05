@@ -1,8 +1,10 @@
 'use strict';
 /* =========================================================
-   Karte in Fahrtrichtung („Fahrtrichtung oben“)
-   - Während der Fahrt (ab ca. 9 km/h, Karte folgt dem Standort) dreht
-     sich die Karte weich so, dass die Fahrtrichtung oben ist.
+   Karte in Blick-/Fahrtrichtung
+   - Im Stand und beim Gehen dreht sich die Karte mit dem Sichtkegel
+     (Kompass des Handys, extras.js) – die Blickrichtung ist immer oben.
+   - Während der Fahrt (ab ca. 9 km/h) dreht sie nach der GPS-Fahrtrichtung.
+   - Nur solange die Karte dem Standort folgt (◎); verschiebt man sie, bleibt die Drehung stehen.
    - Der eigene Standort sitzt dann im unteren Drittel → mehr Sicht nach vorn.
    - Kompass-Knopf (oben links): umschalten zwischen „Fahrtrichtung oben“
      und „Norden oben“ (Wahl wird gemerkt); die Nadel zeigt immer nach Norden.
@@ -27,7 +29,7 @@
         headingUp = !headingUp;
         try { localStorage.setItem(KEY, headingUp ? '1' : '0'); } catch (e) {}
         if (!headingUp) { cur = 0; map.setBearing(0); }
-        toast(headingUp ? '🧭 Fahrtrichtung oben (beim Fahren)' : '🧭 Norden oben', 2500);
+        toast(headingUp ? '🧭 Karte dreht mit der Blickrichtung' : '🧭 Norden oben', 2500);
         render();
       };
       return b;
@@ -38,7 +40,7 @@
     const b = ctl.getContainer();
     b.querySelector('.needle').style.transform = `rotate(${map.getBearing()}deg)`;
     b.classList.toggle('on', headingUp);
-    b.title = headingUp ? 'Fahrtrichtung oben – antippen für Norden oben' : 'Norden oben – antippen für Fahrtrichtung oben';
+    b.title = headingUp ? 'Karte dreht mit der Blickrichtung – antippen für Norden oben' : 'Norden oben – antippen: Karte dreht mit der Blickrichtung';
   }
   map.on('rotate', render);
   render();
@@ -55,17 +57,23 @@
   const moving = () => lastFix && Date.now() - lastFix.t < 10000 && (lastFix.speedCalc || 0) > 2.5;   // > ~9 km/h
   window.headingUpActive = () => headingUp && follow && moving() && map.getBearing() !== 0;
 
+  // Drehen: in schneller Fahrt nach der Fahrtrichtung (GPS), sonst mit dem Sichtkegel (Kompass) –
+  // die Blickrichtung zeigt dann immer nach oben
+  let tick = 0;
   setInterval(() => {
     if (!headingUp) return;
     if (typeof follow === 'undefined' || !follow) return;          // Nutzer schaut sich gerade woanders um
-    const d = travelDir();
-    if (!moving() || d == null) return;                             // im Stand: letzte Richtung behalten
-    const target = (360 - d) % 360;
+    const fast = moving();
+    if (window.powerSave && !fast && ++tick % 4) return;            // Akku-Sparmodus: Kompass-Drehung seltener
+    const d = fast ? travelDir() : null;
+    const dir = d != null ? d : (window.viewHeading ? viewHeading() : null);
+    if (dir == null) return;                                        // keine Richtung bekannt: so lassen
+    const target = (360 - dir) % 360;
     const diff = ((target - cur + 540) % 360) - 180;
-    if (Math.abs(diff) < 4) return;                                  // kleines Zittern ignorieren
-    cur = (cur + diff * 0.35 + 360) % 360;                           // weich nachdrehen
+    if (Math.abs(diff) < 3) return;                                  // kleines Zittern ignorieren
+    cur = (cur + diff * (fast ? 0.35 : 0.5) + 360) % 360;            // weich nachdrehen
     map.setBearing(cur);
-  }, 300);
+  }, 150);
 
   // Kartenmitte beim Folgen: bei „Fahrtrichtung oben“ etwas vor den Standort legen,
   // damit dieser im unteren Drittel sitzt
