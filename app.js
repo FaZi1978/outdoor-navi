@@ -588,6 +588,13 @@ function unlockAudio() {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch (e) {}
+  // Audio-Element für Warnungen über Musik (alertSound) einmal während der Berührung freigeben
+  try {
+    if (!window.isIOS && !duckAudio) {
+      duckAudio = new Audio(makeWav(null, 0.05).url);
+      const p = duckAudio.play(); if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) {}
 }
 ['pointerdown', 'touchstart', 'keydown'].forEach((t) => document.addEventListener(t, unlockAudio, { once: true, capture: true, passive: true }));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); });
@@ -610,6 +617,50 @@ window.beep = function (pattern) {
     return (t - audioCtx.currentTime) * 1000;   // Dauer in ms
   } catch (e) { return 0; }
 };
+
+/* ---------- Warnung über laufender Musik ----------
+   Die Sprachausgabe des Browsers läuft auf Android einfach über die Musik (Spotify, YouTube Music …)
+   und geht darin unter. Spielt Chrome dagegen einen kurzen Ton (< 5 s) über ein <audio>-Element ab,
+   bittet es Android um „vorübergehenden Vorrang“ – die Musik wird so lange leiser gestellt.
+   Darum: Warnton + Stille als eine kurze WAV-Datei (insgesamt 4,8 s); die Ansage läuft in der Stille. */
+const DUCK_SEC = 4.8;
+const duckCache = new Map();
+function makeWav(pattern, totalSec) {
+  const rate = 22050, n = Math.round(rate * totalSec);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, n * 2, true);
+  let pos = 0;
+  (pattern || []).forEach(([f, d]) => {
+    const len = Math.round(d * rate), fade = Math.min(len / 4, rate * 0.015);
+    for (let i = 0; i < len && pos < n; i++, pos++) {
+      if (!f) continue;
+      const env = Math.min(1, i / fade, (len - i) / fade);   // weiche Kanten, kein Knacken
+      v.setInt16(44 + pos * 2, Math.round(Math.sin(2 * Math.PI * f * i / rate) * env * 0.9 * 32767), true);
+    }
+  });
+  return { url: URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })), toneMs: pos / rate * 1000 };
+}
+let duckAudio = null;
+// Spielt den Warnton (pattern wie bei beep, null = nur Stille) und hält die Musik ca. 4,8 s leise.
+// Rückgabe: Dauer des Tons in ms (danach die Ansage starten). Fällt bei Problemen auf beep() zurück.
+window.alertSound = function (pattern) {
+  const key = JSON.stringify(pattern || null);
+  if (window.isIOS) return pattern ? beep(pattern) : 0;   // iPhone: <audio> würde die Musik ganz anhalten
+  try {
+    if (!duckCache.has(key)) duckCache.set(key, makeWav(pattern, DUCK_SEC));
+    const w = duckCache.get(key);
+    if (!duckAudio) duckAudio = new Audio();
+    duckAudio.src = w.url; duckAudio.volume = 1;
+    const p = duckAudio.play();
+    if (p && p.catch) p.catch(() => { if (pattern) beep(pattern); });
+    return w.toneMs;
+  } catch (e) { return pattern ? beep(pattern) : 0; }
+};
+window.ALERT_TONE = [[988, 0.14], [0, 0.07], [988, 0.14], [0, 0.07], [1319, 0.22]];
 
 /* ---------- Toast ---------- */
 let toastTimer;
