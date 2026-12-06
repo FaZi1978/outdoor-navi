@@ -167,6 +167,8 @@
       let image = null, imageComplete = false;
       try { const r = await makeTourImage(points); image = r.blob; imageComplete = r.complete; } catch (e) { console.error('Tourbild', e); }
       const d = new Date(start);
+      // Maximale Schräglage (Motorrad, lean.js)
+      if (s.leanMax && (s.leanMax.l || s.leanMax.r)) stats.leanMax = { l: s.leanMax.l, r: s.leanMax.r };
       // Puls (Brustgurt, hr.js): [[zeit, bpm], …]
       const hr = Array.isArray(s.hr) && s.hr.length ? s.hr.slice() : null;
       if (hr) {
@@ -448,6 +450,7 @@
           return `<div class="t-kcal"><span>Kalorien (Schätzung)${s.activity ? ' · ' + fitness.activityName(s.activity) : ''}</span><b>${k != null ? '🔥 ≈ ' + k.toLocaleString('de-DE') + ' kcal' : '<small>Fitnessdaten im Menü eintragen</small>'}</b></div>`;
         })()}
         ${s.hrAvg ? `<div><span>Puls Ø / max</span><b>❤ ${s.hrAvg} / ${s.hrMax}</b></div>` : ''}
+        ${s.leanMax ? `<div><span>Max. Schräglage</span><b>📐 L ${s.leanMax.l}° · R ${s.leanMax.r}°</b></div>` : ''}
       </div>
       <canvas id="tProfile" height="80"></canvas>
       ${splitsHtml(t)}
