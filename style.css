@@ -628,6 +628,22 @@ body.power-save .leaflet-tile-pane { filter: brightness(0.78); }
 .pl-roads[hidden] { display: none; }
 .pl-roads button { padding: 7px 2px; font-size: 12.5px; text-decoration: line-through; opacity: .7; }
 .pl-roads button.on, body.night .pl-roads button.on { background: #2f5d3a; color: #fff; text-decoration: none; opacity: 1; }
+/* Neigungsmesser (Motorrad) */
+.lean-ctl { margin-top: 8px !important; }
+.lean-ctl[hidden] { display: none; }
+.lean-tile { display: flex; flex-direction: column; align-items: center; width: 92px; padding: 4px 4px 5px; border: 0;
+  border-radius: 10px; background: #fff; color: #1d241f; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-variant-numeric: tabular-nums; }
+body.night .lean-tile { background: #262b28; color: #e6e0d4; }
+.lean-gauge { width: 84px; height: 46px; overflow: visible; }
+.lg-arc { fill: none; stroke: rgba(127,127,127,.35); stroke-width: 6; }
+.lg-warn { fill: none; stroke: #e8590c; stroke-width: 6; opacity: .55; }
+.lg-needle { stroke: #c62828; stroke-width: 4; stroke-linecap: round; transform-origin: 0 0; transition: transform .1s linear; }
+.lg-maxl, .lg-maxr { stroke: #1f6feb; stroke-width: 2; stroke-dasharray: 3 3; transform-origin: 0 0; }
+.lg-hub { fill: currentColor; }
+.lean-val { font-size: 19px; line-height: 1.1; }
+.lean-val.warn { color: #c62828; }
+.lean-max { font-size: 10.5px; opacity: .75; }
+#btnLean.on { background: #2f5d3a; color: #fff; }
 /* Gespeicherte Routen im Planer */
 .pl-saved { list-style: none; margin: 6px 0 0; padding: 0; max-height: 34vh; overflow-y: auto; }
 .pl-saved li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid rgba(0,0,0,.08); }
