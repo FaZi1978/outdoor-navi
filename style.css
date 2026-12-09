@@ -644,6 +644,24 @@ body.night .lean-tile { background: #262b28; color: #e6e0d4; }
 .lean-val.warn { color: #c62828; }
 .lean-max { font-size: 10.5px; opacity: .75; }
 #btnLean.on { background: #2f5d3a; color: #fff; }
+/* Tempolimit-Schild */
+.sl-ctl { margin-top: 8px !important; }
+.sl-ctl[hidden] { display: none; }
+.sl-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 70px; padding: 5px 4px 4px; border: 0;
+  border-radius: 10px; background: #fff; color: #1d241f; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-variant-numeric: tabular-nums; }
+body.night .sl-tile { background: #262b28; color: #e6e0d4; }
+.sl-sign { position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; box-sizing: border-box;
+  border-radius: 50%; background: #fff; border: 7px solid #d32f2f; color: #111; overflow: hidden; }
+.sl-num { font: 800 24px/1 Arial, Helvetica, sans-serif; letter-spacing: -1px; }
+.sl-num.small { font-size: 19px; }
+.sl-sign.unknown { border-color: #9e9e9e; opacity: .55; }
+.sl-sign.end { border: 2px solid #333; }
+.sl-sign.end::after { content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(-45deg, transparent 0 15px, #333 15px 17px, transparent 17px 19px, #333 19px 21px, transparent 21px 23px, #333 23px 25px, transparent 25px 27px, #333 27px 29px); }
+.sl-now { font-size: 12px; font-weight: 600; }
+.sl-tile.over { background: #c62828; color: #fff; animation: sl-blink 1s steps(2) infinite; }
+@keyframes sl-blink { 50% { background: #fff; color: #c62828; } }
+#btnSpeedLimit.on { background: #2f5d3a; color: #fff; }
 /* Gespeicherte Routen im Planer */
 .pl-saved { list-style: none; margin: 6px 0 0; padding: 0; max-height: 34vh; overflow-y: auto; }
 .pl-saved li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid rgba(0,0,0,.08); }
