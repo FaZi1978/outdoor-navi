@@ -645,7 +645,16 @@ body.night .lean-tile { background: #262b28; color: #e6e0d4; }
 .lean-max { font-size: 10.5px; opacity: .75; }
 #btnLean.on { background: #2f5d3a; color: #fff; }
 /* Tempolimit-Schild */
-.sl-ctl { margin-top: 8px !important; }
+/* sitzt in einer Reihe rechts neben dem Neigungsmesser (nicht darunter) – Spalte bleibt kurz */
+.leaflet-left .sl-ctl { margin-top: 8px !important; }
+.leaflet-left .lean-ctl:not([hidden]) + .sl-ctl { clear: none; margin-left: 6px; }
+.sl-ctl .sl-tile { min-height: 92px; justify-content: center; }
+/* Querformat (Handy quer in der Halterung): die Leiste oben ist dort mittig und schmal → linke Spalte
+   ganz nach oben, sonst verschwinden Neigungsmesser/Tempolimit hinter der unteren Leiste */
+@media (orientation: landscape) and (max-height: 520px) {
+  .leaflet-top.leaflet-left { top: calc(34px + env(safe-area-inset-top)) !important; }
+  .leaflet-left .leaflet-control { margin-top: 6px !important; }
+}
 .sl-ctl[hidden] { display: none; }
 .sl-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 70px; padding: 5px 4px 4px; border: 0;
   border-radius: 10px; background: #fff; color: #1d241f; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-variant-numeric: tabular-nums; }
