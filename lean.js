@@ -10,7 +10,7 @@
    - Drehrate um die Hochachse: Gyroskop (devicemotion.rotationRate), projiziert auf die
      im Stand gemessene „Oben“-Richtung des Handys (Halterung egal: hochkant, quer, schräg)
    - ohne Gyroskop: Kursänderung aus dem GPS (gröber, ca. 1× pro Sekunde)
-   Anzeige: Kachel links unter dem Kompass (nur im Modus 🏍 Motorrad, abschaltbar),
+   Anzeige: Kachel unten rechts über der Knopfleiste (nur im Modus 🏍 Motorrad, abschaltbar),
    Maximalwerte links/rechts je Fahrt; werden mit der Tour gespeichert.
    ========================================================= */
 (function () {
@@ -101,7 +101,7 @@
   /* ---------- Kachel (Tacho-Bogen) ---------- */
   let tile = null;
   const Ctl = L.Control.extend({
-    options: { position: 'topleft' },
+    options: { position: 'bottomright' },
     onAdd() {
       const box = L.DomUtil.create('div', 'lean-ctl');
       box.innerHTML = `<button type="button" class="lean-tile" title="Schräglage – antippen: Maximalwerte zurücksetzen">
