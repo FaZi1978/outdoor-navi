@@ -132,7 +132,7 @@
     <button id="btnResetAll" class="danger">Σ alle Touren zurücksetzen</button>
     <p class="hint">Tipp: Lange auf die Karte drücken (oder Rechtsklick), um ein Navigationsziel zu setzen.</p>
     <button id="btnUpdate">🔄 App aktualisieren</button>
-    <p class="hint" id="appVersion">Version 68</p>
+    <p class="hint" id="appVersion">Version 69</p>
     <div id="appErrors" class="app-errors" hidden></div>
   </div>
 
@@ -305,10 +305,21 @@
     </div>
     <p class="hint">Touren, Fotos und Einstellungen liegen nur im Speicher dieses Handys. Werden die Browserdaten gelöscht oder das Handy gewechselt, sind sie weg. Eine Sicherung speichert alles in <b>einer Datei</b>, die du z. B. in Google Drive ablegen kannst.</p>
     <p id="bkInfo" class="bk-info"></p>
+    <p id="bkGuard" class="bk-guard" hidden></p>
     <button id="bkSave" class="primary">⬇ Sicherung speichern (Downloads)</button>
     <button id="bkShare">📤 Sicherung teilen (Drive, E-Mail …)</button>
     <label class="filebtn">📥 Sicherung einspielen<input type="file" id="bkFile" accept=".json,application/json" hidden></label>
+    <label class="bk-opt"><input type="checkbox" id="bkAskOpt" checked> Nach jeder gespeicherten Tour eine Sicherung anbieten</label>
     <p id="bkStatus" class="bk-status" hidden></p>
+  </section>
+
+  <!-- Nach dem Speichern einer Tour: Sicherung anbieten -->
+  <section id="bkAsk" class="sheet" hidden>
+    <div class="pl-head"><b>💾 Tour gespeichert – jetzt sichern?</b></div>
+    <p id="bkAskText" class="hint"></p>
+    <button id="bkAskSave" class="primary">⬇ In „Downloads“ speichern</button>
+    <button id="bkAskShare">📤 Teilen (Google Drive, E-Mail …)</button>
+    <button id="bkAskLater">Später</button>
   </section>
 
   <!-- Kalorien während der Tour -->
