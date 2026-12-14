@@ -181,6 +181,7 @@
       };
       await putTour(tour);
       if (!el('tours').hidden) renderList();
+      window.dispatchEvent(new CustomEvent('toursaved', { detail: id }));   // backup.js bietet eine Sicherung an
       return id;
     } catch (e) {
       console.error(e); toast('Tour konnte nicht gespeichert werden');
