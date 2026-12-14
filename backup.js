@@ -129,8 +129,9 @@
     let t = 0, p = 0;
     try { t = (await getAll('outdoorNavi.tours', 'tours')).length; p = (await getAll('outdoorNavi.photos', 'photos')).length; } catch (e) {}
     const last = +localStorage.getItem(LAST_KEY) || 0;
-    el('bkInfo').innerHTML = `Auf diesem Handy: <b>${t}</b> Touren, <b>${p}</b> Fotos.<br>`
+    el('bkInfo').innerHTML = `Auf diesem Handy: <b>${t}</b> Tour${t === 1 ? '' : 'en'}, <b>${p}</b> Foto${p === 1 ? '' : 's'}.<br>`
       + (last ? `Letzte Sicherung: ${new Date(last).toLocaleDateString('de-DE')}` : '<span class="warn">Noch nie gesichert.</span>');
+    renderGuard();
   }
   el('btnBackup').onclick = () => { el('menu').hidden = true; el('backup').hidden = false; status(''); renderInfo(); };
   el('bkClose').onclick = () => { el('backup').hidden = true; };
@@ -139,13 +140,76 @@
   el('bkFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
   if (!navigator.canShare) el('bkShare').hidden = true;
 
-  // Erinnerung: Touren vorhanden, aber seit 30 Tagen (oder nie) gesichert
+  /* ---------- Speicherschutz ----------
+     Ohne „dauerhaften Speicher“ darf der Browser die Daten der App löschen, z. B. wenn der
+     Handyspeicher knapp wird. Die App bittet darum (Chrome gewährt es meist für installierte Apps,
+     Safari für Apps auf dem Home-Bildschirm) und zeigt an, ob es geklappt hat. */
+  const guard = { persisted: null, used: 0, quota: 0 };
+  async function checkGuard() {
+    try {
+      if (navigator.storage && navigator.storage.persisted) {
+        guard.persisted = await navigator.storage.persisted();
+        if (!guard.persisted && navigator.storage.persist) guard.persisted = await navigator.storage.persist();
+      }
+      if (navigator.storage && navigator.storage.estimate) {
+        const e = await navigator.storage.estimate();
+        guard.used = e.usage || 0; guard.quota = e.quota || 0;
+      }
+    } catch (e) {}
+    renderGuard();
+  }
+  const mb = (b) => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : b < 1e6 ? 'unter 1 MB' : Math.round(b / 1e6) + ' MB';
+  function renderGuard() {
+    const p = el('bkGuard');
+    if (guard.persisted == null) { p.hidden = true; return; }
+    p.hidden = false;
+    p.classList.toggle('warn', !guard.persisted);
+    const tight = guard.quota && guard.used / guard.quota > 0.8;
+    p.innerHTML = (guard.persisted
+      ? '🛡 Speicher geschützt: Der Browser löscht die Daten nicht von selbst.'
+      : '⚠ Speicher <b>nicht</b> geschützt: Der Browser darf die Daten löschen, z. B. wenn der Handyspeicher knapp wird. '
+        + (window.isIOS ? 'Abhilfe: App über „Teilen → Zum Home-Bildschirm“ installieren und nur darüber öffnen.'
+          : 'Abhilfe: App installieren (Chrome-Menü ⋮ → „App installieren“) und nur über das App-Symbol öffnen.')
+        + ' Bis dahin bitte regelmäßig sichern.')
+      + (guard.quota ? `<br><small>Belegt: ${mb(guard.used)} von ${mb(guard.quota)}${tight ? ' – fast voll! Offline-Karten löschen schafft Platz.' : ''}</small>` : '');
+  }
+  checkGuard();
+
+  /* ---------- Nach jeder Tour eine Sicherung anbieten ---------- */
+  const ASK_KEY = 'outdoorNavi.backupAsk';
+  const askOn = () => { try { return localStorage.getItem(ASK_KEY) !== '0'; } catch (e) { return true; } };
+  el('bkAskOpt').checked = askOn();
+  el('bkAskOpt').onchange = (e) => { try { localStorage.setItem(ASK_KEY, e.target.checked ? '1' : '0'); } catch (x) {} };
+  window.addEventListener('toursaved', async () => {
+    if (!askOn()) return;
+    let n = 0;
+    try { n = (await getAll('outdoorNavi.tours', 'tours')).length; } catch (e) {}
+    const last = +localStorage.getItem(LAST_KEY) || 0;
+    el('bkAskText').innerHTML = (n === 1 ? 'Deine Tour liegt' : `Deine ${n} Touren liegen`) + ' nur im Speicher dieses Handys. '
+      + (last ? `Letzte Sicherung: ${new Date(last).toLocaleDateString('de-DE')}.` : '<b>Bisher gibt es keine Sicherung.</b>')
+      + (guard.persisted === false ? ' ⚠ Der Browser schützt den Speicher nicht dauerhaft.' : '')
+      + '<br>Am sichersten: per „Teilen“ in Google Drive oder per E-Mail ablegen.';
+    el('bkAskShare').hidden = !navigator.canShare;
+    el('bkAsk').hidden = false;
+  });
+  const fromAsk = (share) => {
+    el('bkAsk').hidden = true;
+    el('backup').hidden = false; renderInfo();   // Fortschritt/Ergebnis im Sicherungsfenster
+    exportBackup(share);
+  };
+  el('bkAskSave').onclick = () => fromAsk(false);
+  el('bkAskShare').onclick = () => fromAsk(true);
+  el('bkAskLater').onclick = () => { el('bkAsk').hidden = true; toast('💾 Sicherung jederzeit unter ☰ → Datensicherung', 3500); };
+
+  // Erinnerung beim Start: ungesicherte Touren älter als 7 Tage – bzw. ungeschützter Speicher
   setTimeout(async () => {
     try {
       const last = +localStorage.getItem(LAST_KEY) || 0;
       const tours = await getAll('outdoorNavi.tours', 'tours');
       const newer = tours.filter((x) => x.start > last).length;
-      if (newer >= 3 && Date.now() - last > 30 * 864e5) toast(`💾 ${newer} Touren noch nicht gesichert – ☰ → Datensicherung`, 6000);
+      if (newer >= 1 && Date.now() - last > 7 * 864e5)
+        toast(`💾 ${newer} Tour${newer === 1 ? '' : 'en'} noch nicht gesichert – ☰ → Datensicherung`
+          + (guard.persisted === false ? '. Achtung: Der Browser kann die Daten sonst löschen.' : ''), 7000);
     } catch (e) {}
   }, 8000);
 })();
