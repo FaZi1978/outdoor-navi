@@ -545,6 +545,7 @@ body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-right { top: 
 }
 #sos[hidden], #backup[hidden] { display: none; }
 #sos .hint, #backup .hint { margin: 0; }
+#backup > button, #backup > label { flex: none; }
 .sos-coord { font-size: 26px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .02em; padding: 4px 0; user-select: all; }
 .sos-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid rgba(127,127,127,.2); }
 .sos-row span { color: var(--muted); }
@@ -558,6 +559,20 @@ body:has(#stats.open #liveProf:not([hidden])) .leaflet-top.leaflet-right { top: 
 .bk-info { margin: 0; }
 .bk-status { margin: 0; font-weight: 600; }
 .bk-status.warn, .bk-info .warn { color: var(--red); }
+.bk-guard { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13.5px; background: rgba(47,93,58,.12); }
+.bk-guard.warn { background: rgba(198,40,40,.12); }
+.bk-guard small { color: var(--muted); }
+.bk-opt { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+/* Hinweisfenster über der unteren Leiste: Sicherung nach der Tour, Rückkehr-Alarm */
+#bkAsk, #rtAlarm {
+  position: fixed; z-index: 2900; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom));
+  max-width: 480px; max-height: calc(100% - 100px - env(safe-area-inset-bottom)); overflow-y: auto; margin: 0 auto; padding: 10px 12px;
+  background: var(--bg); border-radius: 14px; box-shadow: var(--shadow); backdrop-filter: blur(6px); font-size: 14px;
+}
+#bkAsk[hidden], #rtAlarm[hidden] { display: none; }
+#bkAsk .hint { margin: 6px 0; }
+#bkAsk button { width: 100%; margin: 4px 0; }
+body.big #bkAsk, body.big #rtAlarm { bottom: calc(100px + env(safe-area-inset-bottom)); }
 
 /* Unwetterwarnungen im Wetterfenster */
 .wx-alert { border-left: 5px solid var(--c); background: rgba(127,127,127,.1); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
