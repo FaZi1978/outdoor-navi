@@ -10,6 +10,14 @@ const STORE_KEY = 'outdoorNavi.v1';
 // Drehen mit zwei Fingern aus, damit die Karte nicht versehentlich schief steht
 const map = L.map('map', { zoomControl: true, rotate: true, touchRotate: false, rotateControl: false, bearing: 0 })
   .setView([51.1657, 10.4515], 6);
+// Eigene Ebenen mit Flächen/Linien (Schutzgebiete, Waldbrand, Verkehr ...) gehören in die drehbare Ebene des
+// Dreh-Plugins: direkt in der Karte lägen sie unter der Grundkarte (unsichtbar) und würden sich nicht mitdrehen.
+// Nur Symbole (Marker) bleiben mit map.createPane(name) außerhalb, damit sie aufrecht stehen.
+window.createMapPane = (name, z) => {
+  const p = map.createPane(name, map.getPane('rotatePane'));   // ohne Plugin: undefined -> normale Kartenebene
+  p.style.zIndex = z;
+  return p;
+};
 // Flüssiges Wischen: Kacheln schon während der Bewegung laden (Leaflet wartet auf Handys sonst,
 // bis die Bewegung ganz vorbei ist → weiße Flächen) und ringsum mehr Reserve vorhalten.
 const SMOOTH = { updateWhenIdle: false, keepBuffer: 4 };
@@ -84,7 +92,7 @@ window.trackOverlay = (layer, key) => {
 
 const overlays = {};
 SCHUTZ.forEach((s, i) => {
-  map.createPane('sg-' + s.key).style.zIndex = 300 + i;   // über der Topo-Karte, unter dem Track
+  createMapPane('sg-' + s.key, 300 + i);   // über der Topo-Karte, unter dem Track
   const lyr = L.tileLayer.wms(BFN_WMS, {
     layers: s.layer, styles: '', format: 'image/png', transparent: true, version: '1.3.0',
     tileSize: 512, zoomOffset: 0, opacity: 0.85, maxZoom: 19, updateWhenIdle: false,
