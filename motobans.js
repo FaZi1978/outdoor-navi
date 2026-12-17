@@ -11,7 +11,7 @@
    ========================================================= */
 (function () {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  map.createPane('motobans').style.zIndex = 425;
+  createMapPane('motobans', 425);
   const renderer = L.canvas({ pane: 'motobans', padding: 0.3 });
   const layer = L.layerGroup();
   layerControl.addOverlay(layer, '🏍 Motorrad-Sperrungen');
