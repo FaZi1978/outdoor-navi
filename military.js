@@ -9,7 +9,7 @@
   const TILEJSON = 'https://tiles.openfreemap.org/planet';   // liefert die aktuelle Kachel-URL
   const STYLE = { fill: true, fillColor: '#000', fillOpacity: 0.28, color: '#000', weight: 2, opacity: 0.9 };
 
-  map.createPane('military').style.zIndex = 305;   // über den Schutzgebieten, unter Track/Route
+  createMapPane('military', 305);   // über den Schutzgebieten, unter Track/Route
   map.getPane('military').style.pointerEvents = 'none';
 
   // Platzhalter, damit die Ebene sofort in der Ebenen-Auswahl steht
