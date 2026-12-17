@@ -28,7 +28,7 @@
   };
   const today = () => new Date().toISOString().slice(0, 10);
 
-  map.createPane('fire').style.zIndex = 395;
+  createMapPane('fire', 395);
   const fwi = L.tileLayer.wms(WMS, {
     layers: 'mf010.fwi', styles: '', format: 'image/png', transparent: true, version: '1.3.0', time: today(),
     tileSize: 512, opacity: 0.5, pane: 'fire', maxZoom: 19, maxNativeZoom: 10, updateWhenIdle: false,
