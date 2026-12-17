@@ -31,7 +31,8 @@
   const relevant = (w) => w.display_type === 'CLOSURE' || (!isClosure(w) && !w.abnormalTrafficType)
     || w.abnormalTrafficType === 'STATIONARY_TRAFFIC' || w.abnormalTrafficType === 'QUEUING_TRAFFIC';
 
-  map.createPane('traffic').style.zIndex = 420;   // über Schutzgebieten, unter Route/Track
+  map.createPane('traffic-m').style.zIndex = 420;   // Symbole (bleiben aufrecht)
+  createMapPane('traffic', 420);   // über Schutzgebieten, unter Route/Track
   const layer = L.layerGroup();
   layerControl.addOverlay(layer, '🚦 Verkehr (Autobahnen)');
   let roads = null, items = [], loading = false, lastLoad = 0, timer = null;
@@ -108,7 +109,7 @@
         L.polyline(line, { pane: 'traffic', color: k.color, weight: 5, opacity: 0.95 })
           .on('click', (e) => { L.DomEvent.stop(e); openInfo(w, e.latlng); }).addTo(layer);
       }
-      L.marker(pointOf(w), { pane: 'traffic',
+      L.marker(pointOf(w), { pane: 'traffic-m',
         icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13],
           html: `<div class="tr-icon" style="background:${k.color}">${k.icon}</div>` }) })
         .on('click', (e) => { L.DomEvent.stop(e); openInfo(w, pointOf(w)); }).addTo(layer);
